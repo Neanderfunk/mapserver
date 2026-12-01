@@ -220,6 +220,19 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: witten.en.map.freifunk.space'
 ernst: dann routet eigener Verkehr durch ihr Mesh. `ip -6 route show proto ra`
 und die sysctl-Werte auf den bat-Instanzen prüfen, siehe `hintergrund.md`.
 
+**Gateway oder Verbindung zeigt auf eine Supernode-Instanz, die offline ist
+(rot).** Die Domaininstanzen der Supernodes melden seit 04.11.2026 alle
+dieselbe Mesh-MAC `02:ca:ff:ee:<NN>:00`, die Knoten kennen als Gateway und
+Nachbarn nur diese. yanic baute die Zuordnung MAC -> node_id beim Start und
+für jede Ausgabe in zufälliger Reihenfolge neu auf. Gewonnen hat deshalb eine
+zufällige Instanz, auch eine längst offline (am 01.12.2026 251 Knoten in 8
+Domains, in 05_mon wechselte es von Ausgabe zu Ausgabe). Seit Fork-Commit
+`b58f46f` (01.12.2026, live 15:53) behält beim Neuaufbau der aktuellere Knoten
+die MAC: online vor offline, dann zuletzt gesehen. Prüfen: in
+`data/meshviewer.json` das Feld `gateway` der Knoten gegen `flags.online`
+der genannten Instanz in `data/nodes.json`. Der Knoten selbst ist davon
+nicht betroffen, nur die Karte.
+
 ## Stammdaten der Neanderfunk-Domains
 
 Seit 29.10.2026 sind die Stammdaten der Supernodes die eine Quelle für die
@@ -1259,6 +1272,12 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   `site`) und die UniFi-APs. Am 27.11.2026 zählten deshalb von etwa 12 bis
   14:30 Uhr die Kartenserver-Instanzen im Domain-Dashboard als Knoten mit,
   je Domain eine (Laufzeit im Mittel etwas zu hoch).
+  "Knoten offline" im Community-Dashboard zählt seit 01.12.2026 nach
+  "zuletzt gesehen gewinnt": offline ist, wer in 7 Tagen gesehen wurde und
+  jetzt nirgends antwortet, gezählt nur in der Domain, in der er zuletzt war.
+  Vorher stand ein Knoten nach einem Domainwechsel sieben Tage lang in der
+  alten Domain als offline (am 01.12.2026 10 von 62, Summe der Domains 60
+  statt 51 wie bei "All").
   Änderungen in der Oberfläche sind nicht möglich und wären beim nächsten Lauf
   weg.
 - nginx reicht `/grafana/` **ohne** Schrägstrich am Ende weiter

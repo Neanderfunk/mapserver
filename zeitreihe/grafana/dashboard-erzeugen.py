@@ -1032,14 +1032,27 @@ DD_TABELLE = [
 ]
 
 
+# Offline zaehlt ein Knoten nur, wenn er nirgends online ist, und nur in der
+# Domain, in der er zuletzt gesehen wurde (adorfer 01.12.2026: zuletzt gesehen
+# gewinnt). Vorher zaehlte "in 7 Tagen in der Domain, jetzt nicht dort": wer
+# die Domain gewechselt hatte, stand sieben Tage lang in der alten als
+# offline, am 01.12.2026 10 von 62 (davon 5 in 12_dusuk), und ein wirklich
+# stummer Knoten in jeder Domain, in der er war. Bei "All" aendert sich nichts.
+# Die Zeitpunkte kommen aus denselben Rohpunkten, == vergleicht also exakt.
+GLUON_ALLE = 'firmware_base=~"gluon.*"'
+ZULETZT_HIER = ('max by (nodeid) (tlast_over_time(%s[7d]))' % reihen('node_load', GLUON))
+ZULETZT = ('max by (nodeid) (tlast_over_time(%s[7d]))' % reihen('node_load', GLUON_ALLE))
+OFFLINE = ('count((%s == %s) < time() - %d)'
+           % (ZULETZT_HIER, ZULETZT, 600))   # 600 s wie FENSTER
+
 COMMUNITY_PANELS = [
     # Erste Zeile: wer ist da
     zahl(100, 'Gluon-Knoten online', knoten(GLUON), 0, w=4,
          beschreibung='Gluon-Knoten, die in den letzten 10 Minuten geantwortet haben.'),
-    zahl(101, 'Knoten offline', 'count(count by (nodeid) (last_over_time('
-         + reihen('node_load', GLUON) + '[7d]))) - ' + knoten(GLUON), 4, w=4,
+    zahl(101, 'Knoten offline', OFFLINE, 4, w=4,
          farbe='text',
-         beschreibung='In den letzten 7 Tagen gesehen, jetzt nicht.'),
+         beschreibung='In den letzten 7 Tagen gesehen, jetzt nirgends. Gezählt in der '
+                      'Domain, in der der Knoten zuletzt war.'),
     zahl(102, 'UniFi-APs online', knoten(UNIFI), 8, w=4,
          beschreibung='Accesspoints aus dem UniFi-Controller, die an einem Freifunk-Router hängen.'),
     zahl(103, 'Supernodes', supernodes(), 12, w=4,

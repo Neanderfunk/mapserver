@@ -68,7 +68,10 @@ ABFRAGE = {'neander': ('ff05::2:1001', 'ff02::1'),
            'wupper': ('ff02::1',),
            # Freifunk Hamburg (v2025.1.3 und v2021.1.2, 09.12.2026): auf
            # ff05::2:1001 antworten 525 Knoten, keine Unicast-Nachfragen
-           'hamburg': ('ff05::2:1001',)}
+           'hamburg': ('ff05::2:1001',),
+           # Freifunk Nord (Gluon 2020.2.3): vorlaeufig ff05::2:1001, nach dem
+           # ersten Tunnel messen
+           'ffnord': ('ff05::2:1001',)}
 
 # Communities, in denen wir die Kontaktangabe der Knoten mit veroeffentlichen.
 # Nur das eigene Netz, siehe oben.
@@ -92,7 +95,7 @@ SERVICE = {'neander'}
 
 # Communities ohne Ortskarten (web/konfig-erzeugen.py): je Domain nur die
 # Daten unter alle/data/<code>/, keine meshviewer.json fuer eine Karte
-ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg'}
+ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg', 'ffnord'}
 
 
 def gemeldete_codes():

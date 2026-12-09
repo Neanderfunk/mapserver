@@ -42,9 +42,13 @@ if [ -n "$fzeile" ]; then
 		echo "on down sync \"/usr/local/sbin/karte-en-hook session.down td-$CODE\";"
 		echo "peer group \"backbone\" {"
 		echo "	peer limit 1;"
+		# name=host=schluessel, optional =port dahinter: Freifunk Hamburg
+		# faehrt je Domain zwei Ports (gw01-03 und gw04-06, 09.12.2026).
 		for p in $(echo "$fzeile" | awk '{ for (i = 3; i <= NF; i++) print $i }'); do
-			name=${p%%=*}; rest=${p#*=}; host=${rest%%=*}; key=${rest#*=}
-			echo "	peer \"$name\" { key \"$key\"; remote \"$host\" port $PORT; }"
+			name=${p%%=*}; rest=${p#*=}; host=${rest%%=*}; rest=${rest#*=}
+			key=${rest%%=*}; port=$PORT
+			[ "$key" = "$rest" ] || port=${rest#*=}
+			echo "	peer \"$name\" { key \"$key\"; remote \"$host\" port $port; }"
 		done
 		echo "}"
 	} > "$KONF_F"

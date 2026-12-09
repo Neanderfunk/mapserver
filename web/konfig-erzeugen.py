@@ -27,13 +27,14 @@ WEB = '/var/www/karte-en'
 SUFFIX = 'map.freifunk.space'
 # Klarname je Community, fuer den Titel der Gesamtkarte.
 NAMEN = {'en': 'Freifunk EN', 'neander': 'Neanderfunk', 'essen': 'Freifunk Essen',
-         'hildesheim': 'Freifunk Hildesheim', 'wupper': 'Freifunk Wuppertal'}
+         'hildesheim': 'Freifunk Hildesheim', 'wupper': 'Freifunk Wuppertal',
+         'hamburg': 'Freifunk Hamburg'}
 EIGEN = 'map6.freifunk.space'
 # Communities ohne Ortskarten: nur die Gesamtkarte und Sammelkarten, die
 # Daten je Domain liegen ohne Karte unter data/<code>/ der Gesamtkarte, die
 # Namen der Ortskarten leiten um (namen.conf). adorfer 04.11.2026: "Ich
 # moechte keine Ortskarten zum Ansehen. Alles soll auf die Hauptkarte gehen."
-ORTSKARTEN_AUS = {'neander', 'wupper'}
+ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg'}
 INDEX = '/var/www/karte-index'
 # Linkvorschau (Mastodon, Messenger): die lesen kein Javascript, also stehen
 # Titel und og:-Angaben je Karte schon in der ausgelieferten index.html

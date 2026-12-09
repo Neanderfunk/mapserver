@@ -318,6 +318,15 @@ Port 10050. Obwohl das Verzeichnis ein Formular nennt, stand der Tunnel
 ohne Eintrag binnen Sekunden. Community und Karte heißen `ffnord`, nicht
 `nord`, weil der Name sonst mit Nordwest oder Nordhessen verwechselt wird.
 
+**Troisdorf, nur Domain `tdf` (seit 09.12.2026):** Tunneldigger, die beiden
+Broker lauschen auf verschiedenen Ports; die Broker-Spalte in
+`domains.conf` nimmt dafür `host:port`. Nur `tdf`, weil `inn` und `flu`
+weiter auf der Troisdorfer Karte stehen. Der Tunnel steht (205
+Originatoren, rund 1570 Client-Einträge), aber kein Knoten beantwortet
+respondd: Rundruf auf allen drei Gruppen 0, ein per Ping erreichbarer Host
+antwortet auch direkt nicht. Vermutlich filtert ihr Netz Abfragen von
+außen. Bis dahin steht `tdf` mit `WARTET` in `ruhend.conf`.
+
 **Einbeck (blockiert seit 25.09.2026):** Tunneldigger, eine Domain, Port
 20001. Keiner der vier Broker antwortet (COOKIE-Probe zuletzt 27.09.2026), eine
 Nachricht an die Community blieb ohne Antwort. Der Name

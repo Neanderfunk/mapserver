@@ -55,9 +55,16 @@ if [ -n "$fzeile" ]; then
 	exec fastd --config "$KONF_F"
 fi
 
-# Je Broker ein -b. Der Client nimmt mit -g den ersten erreichbaren.
+# Je Broker ein -b. Der Client nimmt mit -g den ersten erreichbaren. Ein
+# Broker mit eigenem Port steht als host:port in der Liste (Troisdorf: tdf1
+# und tdf2 auf verschiedenen Ports, 09.12.2026), sonst gilt PORT.
 set --
-for b in $BROKER; do set -- "$@" -b "$b:$PORT"; done
+for b in $BROKER; do
+	case "$b" in
+	*:*) set -- "$@" -b "$b" ;;
+	*) set -- "$@" -b "$b:$PORT" ;;
+	esac
+done
 
 # -u ist der Name, unter dem der Broker uns fuehrt. Wer bei EN ins Log oder in
 # batctl o schaut, soll uns zuordnen koennen, statt zu raetseln. Die

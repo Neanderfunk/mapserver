@@ -71,7 +71,10 @@ ABFRAGE = {'neander': ('ff05::2:1001', 'ff02::1'),
            'hamburg': ('ff05::2:1001',),
            # Freifunk Nord (Gluon 2020.2.3, 09.12.2026 gemessen bei 374
            # Originatoren): ff05::2:1001 264, ff02::2:1001 268, ff02::1 24
-           'ffnord': ('ff05::2:1001', 'ff02::2:1001')}
+           'ffnord': ('ff05::2:1001', 'ff02::2:1001'),
+           # Freifunk Troisdorf, Domain tdf (Gluon-2025.1-Linie): vorlaeufig
+           # ff05::2:1001, nach dem ersten Tunnel messen
+           'troisdorf': ('ff05::2:1001',)}
 
 # Communities, in denen wir die Kontaktangabe der Knoten mit veroeffentlichen.
 # Nur das eigene Netz, siehe oben.
@@ -95,7 +98,7 @@ SERVICE = {'neander'}
 
 # Communities ohne Ortskarten (web/konfig-erzeugen.py): je Domain nur die
 # Daten unter alle/data/<code>/, keine meshviewer.json fuer eine Karte
-ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg', 'ffnord'}
+ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg', 'ffnord', 'troisdorf'}
 
 
 def gemeldete_codes():

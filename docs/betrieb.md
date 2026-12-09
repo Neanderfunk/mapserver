@@ -269,7 +269,10 @@ Seit 25.09.2026 kann der Tunnel-Layer außer Tunneldigger auch fastd, erste
 Community ist Freifunk Essen (Not-Karte für mitfunken.freifunk.space).
 
 - **Wo es steht:** `tunnel/fastd.conf` (je Domain Methoden und Peers mit
-  Schlüssel), Port und MTU wie gehabt in `tunnel/domains.conf`. Steht eine
+  Schlüssel), Port und MTU wie gehabt in `tunnel/domains.conf`. Ein Peer
+  kann einen eigenen Port tragen (`name=host=schluessel=port`), Hamburg
+  braucht das: gw01-03 und gw04-06 einer Domain lauschen auf
+  verschiedenen Ports. Steht eine
   Domain in beiden, startet `karte-en-tunnel@<code>` fastd statt
   Tunneldigger. Interface `td-<code>`, Hook, batman-Instanz und Watchdog sind
   dieselben.
@@ -296,6 +299,14 @@ selbst, abgelehnt werden kostet nichts. Bis zur Freischaltung steht sie in
 meldet dann OK, solange nichts verbunden ist, und WARN, sobald der Tunnel
 einen Nachbarn hat. Dann: Zeile aus `ruhend.conf` nehmen, Abfragegruppe
 messen (vorläufig `ff02::2:1001`), Erstsichtung der map6-Knoten nachziehen.
+
+**Hamburg (seit 09.12.2026):** vier Domains, gleicher Weg. Die Gateways
+nehmen nur Schlüssel an, die im Knotenformular `formular.hamburg.freifunk.net`
+(ffffng) eingetragen sind; alle anderen Handshakes bleiben ohne Antwort,
+die Gateway-Hosts selbst antworten auf Ping. Unser Schlüssel steht in
+`/etc/karte-en/fastd/hamburg.pub` und gilt für alle vier Domains, ein
+Eintrag genügt. Vorläufige Abfragegruppe `ff05::2:1001` (Gluon v2025.1.3),
+nach der Freischaltung messen.
 
 **Einbeck (blockiert seit 25.09.2026):** Tunneldigger, eine Domain, Port
 20001. Keiner der vier Broker antwortet (COOKIE-Probe zuletzt 27.09.2026), eine
@@ -426,6 +437,7 @@ was das Netz getan hat, solange wir hingesehen haben.
 `yanic@en` und `karte-ziele.timer` sind abgeschaltet, neun Namen leiten auf
 `map.ff-en.de` um. Es laufen 48 Tunnel für Neanderfunk, einer für Essen und einer für Hildesheim (wartet auf Freischaltung).
 Seit 23.11.2026 dazu einer für Wuppertal (`yanic@wupper`, ohne Freischaltung angenommen).
+Seit 09.12.2026 vier für Hamburg (`yanic@hamburg`, warten auf Freischaltung).
 
 ## Überwachung
 

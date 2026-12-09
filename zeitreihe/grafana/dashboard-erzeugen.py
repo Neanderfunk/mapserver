@@ -1032,6 +1032,41 @@ DD_TABELLE = [
 ]
 
 
+# IPv4-Adressen nach Herkunft (Wunsch Content 09.12.2026, fuer Blog und
+# Forenpost): nur Knoten, deren ddhcpd laeuft. clients_ipv4.ddhcpd zaehlt
+# Clients mit einer Adresse aus dem ddhcpd-Netz, der Rest hat seine Adresse
+# vom Kea der Supernodes. Je Knoten erst zusammengefasst, siehe dd_jetzt.
+DD_KNOTEN = 'on (nodeid) (max by (nodeid) (%s) == 1)' % jetzt('node_nf.ddhcpd.running',
+                                                              DD_AUSWAHL)
+IPV4_ROUTER = 'sum(max by (nodeid) (%s) and %s)' % (
+    jetzt('node_nf.clients_ipv4.ddhcpd', DD_AUSWAHL), DD_KNOTEN)
+IPV4_ALLE = 'sum(max by (nodeid) (%s) and %s)' % (
+    jetzt('node_nf.clients_ipv4.total', DD_AUSWAHL), DD_KNOTEN)
+
+
+def flaeche(name, farbe):
+    """Override: gestapelte Flaeche, kraeftiger gefuellt als die Vorgabe."""
+    return {'matcher': {'id': 'byName', 'options': name}, 'properties': [
+        {'id': 'custom.fillOpacity', 'value': 45},
+        {'id': 'color', 'value': {'mode': 'fixed', 'fixedColor': farbe}},
+    ]}
+
+
+def anteil_rechts(name, farbe):
+    """Override: Prozentlinie rechts, nicht gestapelt, 0 bis 100."""
+    return {'matcher': {'id': 'byName', 'options': name}, 'properties': [
+        {'id': 'custom.axisPlacement', 'value': 'right'},
+        {'id': 'custom.stacking', 'value': {'mode': 'none', 'group': 'rechts'}},
+        {'id': 'custom.fillOpacity', 'value': 0},
+        {'id': 'custom.lineWidth', 'value': 2},
+        {'id': 'unit', 'value': 'percent'},
+        {'id': 'min', 'value': 0},
+        {'id': 'max', 'value': 100},
+        {'id': 'decimals', 'value': 0},
+        {'id': 'color', 'value': {'mode': 'fixed', 'fixedColor': farbe}},
+    ]}
+
+
 # Offline zaehlt ein Knoten nur, wenn er nirgends online ist, und nur in der
 # Domain, in der er zuletzt gesehen wurde (adorfer 01.12.2026: zuletzt gesehen
 # gewinnt). Vorher zaehlte "in 7 Tagen in der Domain, jetzt nicht dort": wer
@@ -1203,6 +1238,20 @@ COMMUNITY_PANELS = [
                                'Verlängerungen zählen jede Verlängerung einer Adresse aus '
                                'einem fremden Block, keine Wechsel. Zähler beginnen bei '
                                'jedem Start des Daemons bei 0.'),
+
+    panel(18, 'IPv4-Adressen nach Herkunft', [
+        ziel(IPV4_ROUTER, 'vom Router vergeben', 'A'),
+        ziel(IPV4_ALLE + ' - ' + IPV4_ROUTER, 'von den Supernodes vergeben', 'B'),
+        ziel('100 * ' + IPV4_ROUTER + ' / ' + IPV4_ALLE, 'Anteil vom Router', 'C'),
+    ], 0, 119, w=24, h=9, min_=0, stapeln=True,
+        abweichend=[flaeche('vom Router vergeben', 'green'),
+                    flaeche('von den Supernodes vergeben', 'blue'),
+                    anteil_rechts('Anteil vom Router', 'orange')],
+        beschreibung='Geräte mit IPv4-Adresse an Routern, die ihre Adressen selbst '
+                     'vergeben (ddhcpd). Vom Router vergeben: Adresse aus dem verteilten '
+                     'DHCP. Von den Supernodes vergeben: Adresse vom zentralen DHCP, '
+                     'meist von früher; ein Gerät behält sie, solange es sie verlängert. '
+                     'Anteil vom Router auf der Achse rechts.'),
 ]
 
 

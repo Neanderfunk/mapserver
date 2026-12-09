@@ -107,7 +107,7 @@ andere wird daraus erzeugt. Die Spalten erklärt der Kopf der Datei; wichtig:
   lokalen Tunnel-ID und zum letzten Byte unserer MACs, also zu unserer
   Kennung im fremden Mesh. Vergeben: EN 1-8, Neanderfunk 64 plus
   Domainnummer, Essen 129, Hildesheim 130 (reserviert), Wuppertal 131,
-  Hamburg 132 bis 135.
+  Hamburg 132 bis 135, Freifunk Nord 136.
 - `host` ist der Namensteil der Ortskarte unter `<community>.map.freifunk.space`
   (nur für Communities mit Ortskarten, Neanderfunk hat keine mehr).
 

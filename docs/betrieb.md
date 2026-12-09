@@ -313,6 +313,11 @@ fünf Gateways, und die Knoten hängen über viele verschiedene. Das Formular
 führt uns unter der MAC von `td-ffhh_sued`; mesh-announce meldet je Domain
 die MAC der batman-Instanz (`02:45:4e:00:01:<id>`).
 
+**Freifunk Nord (seit 09.12.2026):** eine Domain `ffnord`, acht Peers auf
+Port 10050. Obwohl das Verzeichnis ein Formular nennt, stand der Tunnel
+ohne Eintrag binnen Sekunden. Community und Karte heißen `ffnord`, nicht
+`nord`, weil der Name sonst mit Nordwest oder Nordhessen verwechselt wird.
+
 **Einbeck (blockiert seit 25.09.2026):** Tunneldigger, eine Domain, Port
 20001. Keiner der vier Broker antwortet (COOKIE-Probe zuletzt 27.09.2026), eine
 Nachricht an die Community blieb ohne Antwort. Der Name
@@ -442,7 +447,8 @@ was das Netz getan hat, solange wir hingesehen haben.
 `yanic@en` und `karte-ziele.timer` sind abgeschaltet, neun Namen leiten auf
 `map.ff-en.de` um. Es laufen 48 Tunnel für Neanderfunk, einer für Essen und einer für Hildesheim (wartet auf Freischaltung).
 Seit 23.11.2026 dazu einer für Wuppertal (`yanic@wupper`, ohne Freischaltung angenommen).
-Seit 09.12.2026 vier für Hamburg (`yanic@hamburg`, Schlüssel im Knotenformular eingetragen).
+Seit 09.12.2026 vier für Hamburg (`yanic@hamburg`, Schlüssel im Knotenformular eingetragen)
+und einer für Freifunk Nord (`yanic@ffnord`, ohne Eintrag angenommen).
 
 ## Überwachung
 

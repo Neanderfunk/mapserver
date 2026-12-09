@@ -48,7 +48,9 @@ Seite unter vielen Namen als doppelten Inhalt abwerten.
 - Not-Karten: Freifunk Essen (`essen.map.freifunk.space`) und Freifunk
   Wuppertal (`wupper.map.freifunk.space`, seit 23.11.2026) und Freifunk
   Hamburg (`hamburg.map.freifunk.space`, seit 09.12.2026, vier Domains) und
-  Freifunk Nord (`ffnord.map.freifunk.space`, seit 09.12.2026), alle per fastd. Hildesheim wartet auf die Freischaltung unseres Schlüssels, Einbeck auf
+  Freifunk Nord (`ffnord.map.freifunk.space`, seit 09.12.2026), alle per fastd,
+  dazu Troisdorf, nur Domain `tdf` (`troisdorf.map.freifunk.space`, seit
+  09.12.2026, Tunneldigger). Hildesheim wartet auf die Freischaltung unseres Schlüssels, Einbeck auf
   einen antwortenden Broker. Freifunk EN ruht und leitet auf die eigene
   Karte um.
 - Daten jeder erfassten Community als Pfad: `map.freifunk.space/data/<community>/`.

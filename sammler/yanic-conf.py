@@ -72,8 +72,9 @@ ABFRAGE = {'neander': ('ff05::2:1001', 'ff02::1'),
            # Freifunk Nord (Gluon 2020.2.3, 09.12.2026 gemessen bei 374
            # Originatoren): ff05::2:1001 264, ff02::2:1001 268, ff02::1 24
            'ffnord': ('ff05::2:1001', 'ff02::2:1001'),
-           # Freifunk Troisdorf, Domain tdf (Gluon-2025.1-Linie): vorlaeufig
-           # ff05::2:1001, nach dem ersten Tunnel messen
+           # Freifunk Troisdorf, Domain tdf (09.12.2026): ff05::2:1001 108
+           # Antworten; ff02::1 und ff02::2:1001 laesst ihr ebtables-Filter
+           # ueber bat0 nicht zu respondd
            'troisdorf': ('ff05::2:1001',)}
 
 # Communities, in denen wir die Kontaktangabe der Knoten mit veroeffentlichen.

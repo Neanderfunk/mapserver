@@ -48,7 +48,7 @@ Neanderfunk nicht mehr; ausgenommen sind nur LVR und die Ersatzkarten
 | `wupper.map.freifunk.space` | Not-Karte Freifunk Wuppertal |
 | `hamburg.map.freifunk.space` | Not-Karte Freifunk Hamburg (seit 09.12.2026) |
 | `ffnord.map.freifunk.space` | Not-Karte Freifunk Nord (seit 09.12.2026) |
-| `troisdorf.map.freifunk.space` | Not-Karte Troisdorf, nur Domain `tdf` (seit 09.12.2026, leer: kein Knoten beantwortet respondd); nicht im Zertifikat |
+| `troisdorf.map.freifunk.space` | Not-Karte Troisdorf, nur Domain `tdf` (seit 09.12.2026) |
 | `en.map.freifunk.space`, `<ort>.en.map.freifunk.space` | ruhend, `301` auf `map.ff-en.de` |
 | `map.freifunk.space`, `map6.freifunk.space` | Vorgabeseite mit der Kartenliste, darunter `/data/<community>/` |
 

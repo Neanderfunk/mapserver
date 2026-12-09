@@ -322,10 +322,14 @@ ohne Eintrag binnen Sekunden. Community und Karte heißen `ffnord`, nicht
 Broker lauschen auf verschiedenen Ports; die Broker-Spalte in
 `domains.conf` nimmt dafür `host:port`. Nur `tdf`, weil `inn` und `flu`
 weiter auf der Troisdorfer Karte stehen. Der Tunnel steht (205
-Originatoren, rund 1570 Client-Einträge), aber kein Knoten beantwortet
-respondd: Rundruf auf allen drei Gruppen 0, ein per Ping erreichbarer Host
-antwortet auch direkt nicht. Vermutlich filtert ihr Netz Abfragen von
-außen. Bis dahin steht `tdf` mit `WARTET` in `ruhend.conf`.
+Originatoren, rund 1570 Client-Einträge), in der ersten yanic-Runde 110
+Knoten. Eine Probe gut eine Minute nach dem Tunnelaufbau bekam auf keiner
+Gruppe eine Antwort, zehn Minuten später auf `ff05::2:1001` 108 (Absender
+fe80) bzw. 70 (Absender aus ihrem Präfix). Also: frisch aufgebaute Tunnel
+nicht sofort proben. Die Gluon-respondd-Firewall nimmt UDP 1001 nur von
+fe80::/64 und den Präfixen der Domain; yanic fragt von fe80 aus.
+`ff02::1` und `ff02::2:1001` erreichen respondd über bat0 nicht
+(gluon-ebtables-filter-multicast).
 
 **Einbeck (blockiert seit 25.09.2026):** Tunneldigger, eine Domain, Port
 20001. Keiner der vier Broker antwortet (COOKIE-Probe zuletzt 27.09.2026), eine

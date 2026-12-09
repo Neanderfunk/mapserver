@@ -46,9 +46,9 @@ Seite unter vielen Namen als doppelten Inhalt abwerten.
   `karte.neanderfunk.de`; `neander.map.freifunk.space` leitet seit 05.11.2026
   wie alle alten Namen um.
 - Not-Karten: Freifunk Essen (`essen.map.freifunk.space`) und Freifunk
-  Wuppertal (`wupper.map.freifunk.space`, seit 23.11.2026), beide per fastd.
-  Hildesheim und Hamburg (`hamburg.map.freifunk.space`, seit 09.12.2026,
-  vier Domains) warten auf die Freischaltung unseres Schlüssels, Einbeck auf
+  Wuppertal (`wupper.map.freifunk.space`, seit 23.11.2026) und Freifunk
+  Hamburg (`hamburg.map.freifunk.space`, seit 09.12.2026, vier Domains), alle
+  per fastd. Hildesheim wartet auf die Freischaltung unseres Schlüssels, Einbeck auf
   einen antwortenden Broker. Freifunk EN ruht und leitet auf die eigene
   Karte um.
 - Daten jeder erfassten Community als Pfad: `map.freifunk.space/data/<community>/`.

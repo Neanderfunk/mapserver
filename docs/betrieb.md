@@ -305,8 +305,13 @@ nehmen nur Schlüssel an, die im Knotenformular `formular.hamburg.freifunk.net`
 (ffffng) eingetragen sind; alle anderen Handshakes bleiben ohne Antwort,
 die Gateway-Hosts selbst antworten auf Ping. Unser Schlüssel steht in
 `/etc/karte-en/fastd/hamburg.pub` und gilt für alle vier Domains, ein
-Eintrag genügt. Vorläufige Abfragegruppe `ff05::2:1001` (Gluon v2025.1.3),
-nach der Freischaltung messen.
+Eintrag genügt. Eingetragen am 09.12.2026, wenige Minuten später standen
+alle vier Tunnel. Erste Runde: 525 Knoten online (am 17.11. zeigte die
+Hamburger Karte 531), auch die 2021.1-Knoten antworten auf `ff05::2:1001`,
+Unicast-Nachfragen keine. Ein Tunnel je Domain reicht: jede Domain sieht
+fünf Gateways, und die Knoten hängen über viele verschiedene. Das Formular
+führt uns unter der MAC von `td-ffhh_sued`; mesh-announce meldet je Domain
+die MAC der batman-Instanz (`02:45:4e:00:01:<id>`).
 
 **Einbeck (blockiert seit 25.09.2026):** Tunneldigger, eine Domain, Port
 20001. Keiner der vier Broker antwortet (COOKIE-Probe zuletzt 27.09.2026), eine
@@ -437,7 +442,7 @@ was das Netz getan hat, solange wir hingesehen haben.
 `yanic@en` und `karte-ziele.timer` sind abgeschaltet, neun Namen leiten auf
 `map.ff-en.de` um. Es laufen 48 Tunnel für Neanderfunk, einer für Essen und einer für Hildesheim (wartet auf Freischaltung).
 Seit 23.11.2026 dazu einer für Wuppertal (`yanic@wupper`, ohne Freischaltung angenommen).
-Seit 09.12.2026 vier für Hamburg (`yanic@hamburg`, warten auf Freischaltung).
+Seit 09.12.2026 vier für Hamburg (`yanic@hamburg`, Schlüssel im Knotenformular eingetragen).
 
 ## Überwachung
 

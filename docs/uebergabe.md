@@ -46,7 +46,7 @@ Neanderfunk nicht mehr; ausgenommen sind nur LVR und die Ersatzkarten
 | `neander.map.freifunk.space` | seit 05.11.2026 `301` auf `karte.neanderfunk.de`, fuer `/nf/` und `/grafana/` `308`; Grafana, `/nf/` und das Service-Menue liegen unter `karte.neanderfunk.de` |
 | `essen.map.freifunk.space` | Not-Karte Freifunk Essen |
 | `wupper.map.freifunk.space` | Not-Karte Freifunk Wuppertal |
-| `hamburg.map.freifunk.space` | Not-Karte Freifunk Hamburg (seit 09.12.2026, wartet auf Freischaltung) |
+| `hamburg.map.freifunk.space` | Not-Karte Freifunk Hamburg (seit 09.12.2026) |
 | `en.map.freifunk.space`, `<ort>.en.map.freifunk.space` | ruhend, `301` auf `map.ff-en.de` |
 | `map.freifunk.space`, `map6.freifunk.space` | Vorgabeseite mit der Kartenliste, darunter `/data/<community>/` |
 

@@ -66,8 +66,8 @@ ABFRAGE = {'neander': ('ff05::2:1001', 'ff02::1'),
            # Freifunk Wuppertal (Gluon v2016.1, 23.11.2026 gemessen bei 42
            # Originatoren): ff05::2:1001 13, ff02::2:1001 30, ff02::1 33 Antworten
            'wupper': ('ff02::1',),
-           # Freifunk Hamburg (Gluon v2025.1.3): wie unsere 2025.1-Knoten
-           # ff05::2:1001; nach dem ersten Tunnel messen
+           # Freifunk Hamburg (v2025.1.3 und v2021.1.2, 09.12.2026): auf
+           # ff05::2:1001 antworten 525 Knoten, keine Unicast-Nachfragen
            'hamburg': ('ff05::2:1001',)}
 
 # Communities, in denen wir die Kontaktangabe der Knoten mit veroeffentlichen.

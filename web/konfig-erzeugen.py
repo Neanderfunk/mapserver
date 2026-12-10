@@ -237,6 +237,70 @@ ALTGERAETE_TEXT = (
     'target="_blank" rel="noopener">Zur Router-Austauschaktion</a>'
 )
 
+# Geraete mit 64 MB RAM, die unsere Firmware nur gekuerzt bekommen: die Listen
+# lowmem_dualradio und lowmem_singleradio aus templates/common/image-
+# customization.lua der FirmwareConfigs (Zweig v2025.1.x, Stand c0b1e18,
+# 10.12.2026; gleich mit quellen/firmware-abstriche.json der
+# Geraetedatenbank). Zwei Funkteile: ohne TLS, WPA3, Band-Steering, SQM; ein
+# Funkteil: ohne WPA3 und Band-Steering. Aendern sich die Listen dort, hier
+# nachziehen. Die Namen sind Gluon-Imagenamen; wenig_ram() sucht dazu die
+# Modellnamen, die die Knoten wirklich melden.
+WENIG_RAM_ZWEI_FUNKTEILE = [
+    'avm-fritz-wlan-repeater-1750e', 'avm-fritz-wlan-repeater-300e',
+    'cudy-wr1000', 'd-link-dir825b1', 'netgear-r6120', 'netgear-wndr3700',
+    'netgear-wndr3700-v2', 'openmesh-om5p', 'tp-link-archer-c2-v3',
+    'tp-link-archer-c20i', 'tp-link-archer-c25-v1', 'tp-link-archer-c50-v3',
+    'tp-link-archer-c58-v1', 'tp-link-archer-c60-v1', 'tp-link-archer-d50-v1',
+    'tp-link-cpe510-v2', 'tp-link-tl-wr902ac-v1',
+]
+WENIG_RAM_EIN_FUNKTEIL = [
+    'alfa-network-ap121f', 'avm-fritz-wlan-repeater-450e', 'd-link-dap-1330-a1',
+    'd-link-dir-505', 'gl.inet-gl-ar150', 'gl.inet-gl-usb150',
+    'netgear-wnr2200-16m', 'netgear-wnr2200-8m', 'onion-omega',
+    'openmesh-om2p-hs-v1', 'openmesh-om2p-hs-v2', 'openmesh-om2p-hs-v3',
+    'openmesh-om2p-hs-v4', 'openmesh-om2p-lc', 'openmesh-om2p-v2',
+    'openmesh-om2p-v4', 'plasma-cloud-pa300', 'teltonika-rut230-v1',
+    'tp-link-cpe210-v1', 'tp-link-cpe210-v2', 'tp-link-cpe210-v3',
+    'tp-link-cpe220-v3', 'tp-link-tl-wr1043n-v5', 'tp-link-tl-wr1043nd-v2',
+    'tp-link-tl-wr1043nd-v3', 'tp-link-tl-wr1043nd-v4', 'tp-link-wbs210-v1',
+    'tp-link-wbs210-v2', 'ubiquiti-nanostation-loco-m-xw',
+    'ubiquiti-unifi-ap-outdoor+',
+]
+
+# Gelber Kasten im Infofenster (meshviewer: deprecated/deprecation_text).
+# Vorerst nur ein Hinweis, kein Abschaltdatum (adorfer 10.12.2026: "schonmal
+# anzaehlen"). Nur was beide Gruppen betrifft, steht im Satz.
+WENIG_RAM_TEXT = (
+    '<b>Wenig Arbeitsspeicher, eingeschränkte Funktionen.</b> Dieses Gerät '
+    'hat nur 64 MB RAM und bekommt deshalb eine gekürzte Firmware, unter '
+    'anderem ohne das WLAN „Freifunk verschlüsselt“. Geräte ohne diese '
+    'Einschränkung zeigt die <a href="https://router.neanderfunk.de/" '
+    'target="_blank" rel="noopener">Routerwahl</a>.'
+)
+
+
+def modellschluessel(name):
+    """Image- und Modellname auf einen Vergleichsschluessel bringen:
+    'TP-Link Archer C25 v1' und 'tp-link-archer-c25-v1' werden gleich."""
+    return re.sub(r'[^a-z0-9+]', '', name.lower())
+
+
+def wenig_ram(datei):
+    """Modellnamen aus den Daten, die zu einem 64-MB-Image gehoeren."""
+    schluessel = {modellschluessel(n)
+                  for n in WENIG_RAM_ZWEI_FUNKTEILE + WENIG_RAM_EIN_FUNKTEIL}
+    gefunden = set()
+    try:
+        with open(datei, encoding='utf-8') as f:
+            for k in json.load(f).get('nodes', []):
+                m = k.get('model')
+                if m and modellschluessel(m) in schluessel:
+                    gefunden.add(m)
+    except (OSError, ValueError):
+        pass
+    return sorted(gefunden)
+
+
 # Seiten des Vereins, oben in der Seitenleiste der neander-Karten
 VEREINSLINKS = [{'title': titel, 'href': 'https://neanderfunk.de/' + seite + '/'}
                 for titel, seite in (('Mitmachen', 'mitmachen'), ('Spenden', 'spenden'),
@@ -487,6 +551,8 @@ def konfig(titel, pfad, alle):
     # ueberall abgeschaltet, auch dort, wo die Liste gesetzt war.
     alt = ({'deprecation_enabled': True,
             'eol': altgeraete(daten), 'eol_text': ALTGERAETE_TEXT,
+            # gelber Kasten; steht ein Modell in beiden Listen, gewinnt eol
+            'deprecated': wenig_ram(daten), 'deprecation_text': WENIG_RAM_TEXT,
             'prometheus': {'url': ZEITREIHE_URL}, 'nodeCharts': diagramme(), 'linkCharts': verbindungsdiagramme(),
             'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
             'nodeAttr': ATTRIBUTE, 'airtime': AIRTIME,

@@ -1105,6 +1105,31 @@ wie in meshviewer: der Knoten hat selbst einen VPN-Link, also einen Tunnel zum
 Supernode, nicht geprüft ist der Weg ins Internet. Die Legende unter "Über"
 nimmt dieselben Stile.
 
+### Hinweise zu kleinen Geräten
+
+Nur auf den neander-Karten steht im Infofenster eines Knotens ein Kasten,
+wenn sein Modell zu einer dieser Gruppen gehört:
+
+- **Rot, Altgeräte** (seit 23.09.2026): 4 MB Flash und 32 MB RAM, mit Link
+  zur Router-Austauschaktion. Die Liste ist `ALTGERAETE` plus alle Modelle,
+  die in den Daten auf einer `_EOL`-Domain stehen.
+- **Gelb, wenig Arbeitsspeicher** (seit 11.12.2026): 64 MB RAM, gekürzte
+  Firmware, mit Link zur Routerwahl. Grundlage sind die Listen
+  `lowmem_dualradio` und `lowmem_singleradio` der Firmware, in
+  `konfig-erzeugen.py` als Imagenamen abgeschrieben
+  (`WENIG_RAM_ZWEI_FUNKTEILE`, `WENIG_RAM_EIN_FUNKTEIL`). Ändern sie sich,
+  dort nachziehen. `wenig_ram()` sucht dazu die Modellnamen, die Knoten
+  wirklich melden: Vergleich ohne Groß-/Kleinschreibung und ohne Satzzeichen,
+  also `TP-Link Archer C25 v1` gleich `tp-link-archer-c25-v1`. Ein Modell, das
+  erst nach dem letzten Lauf auftaucht, bekommt den Kasten mit dem nächsten
+  täglichen Lauf.
+
+Beides sind meshviewer-Bordmittel (`eol`/`eol_text`,
+`deprecated`/`deprecation_text`); steht ein Modell in beiden, zeigt die Karte
+nur den roten. Der Text des gelben nennt nur, was beiden Gruppen fehlt (WPA3,
+also das WLAN „Freifunk verschlüsselt“, und Band-Steering). Geräte mit zwei
+Funkteilen haben außerdem kein TLS und kein SQM.
+
 ### Gerätebilder
 
 Die Knoteninfo zeigt `/pictures-svg/<modell>.svg` (meshviewer

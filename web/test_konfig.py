@@ -173,3 +173,27 @@ def test_alte_namen_bauen_service_worker_ab():
         assert 'location = /sw.js' in conf
         assert conf.index('location = /sw.js') < conf.index('location / {')
     assert os.path.exists(os.path.join(os.path.dirname(__file__), 'sw-abbau.js'))
+
+
+def test_wenig_ram_findet_gemeldete_modellnamen(tmp_path):
+    knoten = [{'model': m} for m in (
+        'Netgear R6120', 'TP-Link TL-WR1043ND v2', 'GL.iNet GL-AR150',
+        'Ubiquiti UniFi AP Outdoor+', 'TP-Link TL-WR1043ND v2',
+        # nicht in den Listen: andere Version, 128 MB, kein Modell
+        'TP-Link TL-WR902AC v3', 'TP-Link CPE510 v1', 'TP-Link Archer C6 v2')]
+    knoten.append({})
+    datei = tmp_path / 'meshviewer.json'
+    datei.write_text(json.dumps({'nodes': knoten}))
+    assert konfig.wenig_ram(str(datei)) == [
+        'GL.iNet GL-AR150', 'Netgear R6120', 'TP-Link TL-WR1043ND v2',
+        'Ubiquiti UniFi AP Outdoor+']
+
+
+def test_wenig_ram_ohne_datei(tmp_path):
+    assert konfig.wenig_ram(str(tmp_path / 'fehlt.json')) == []
+
+
+def test_wenig_ram_listen_ohne_doppel():
+    alle = konfig.WENIG_RAM_ZWEI_FUNKTEILE + konfig.WENIG_RAM_EIN_FUNKTEIL
+    assert len(alle) == len(set(alle)) == 47
+    assert len({konfig.modellschluessel(n) for n in alle}) == 47

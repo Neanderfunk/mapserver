@@ -1143,7 +1143,7 @@ zutreffenden Gruppe in dieser Reihenfolge:
   gleich `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
   auftaucht, bekommt den Kasten mit dem nächsten täglichen Lauf.
 
-- **Blau, voraussichtlich knapp mit Gluon 2026.1 (nicht belegt)** (seit
+- **Blau, voraussichtlich knapp mit Gluon 2026.1** (seit
   11.12.2026, Auftrag adorfer über das Buildsystem): Images, deren freies
   jffs2-Overlay im stable-Build 26121002sta höchstens 1024 KB betrug, dazu
   Archer C7 v4 (Factory-Partition knapp). Die Grenze ist eine Setzung des

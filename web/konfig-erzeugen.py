@@ -402,7 +402,8 @@ def gekuerzt(datei, listen=None):
 # (OpenWrt 25.12, Kernel 6.12) voraussichtlich nicht mehr in den Flash passt.
 # Auftrag adorfer ueber das Buildsystem, 11.12.2026. Upstream laesst in
 # v2026.1.x kein Geraet fallen; wie stark das Image waechst, zeigt erst ein
-# Bau, daher "nicht belegt". Kriterium (Setzung des Buildsystems, kein
+# Bau; das "voraussichtlich" im Text reicht als Zeichen der Unsicherheit
+# (adorfer 11.12.2026). Kriterium (Setzung des Buildsystems, kein
 # Messwert): freies jffs2-Overlay hoechstens 1024 KB im stable-Build
 # 26121002sta (imageslive images2025.1/images-1796864653, buildinfo/
 # overlay-*.txt), dazu archer-c7-v4 (Factory-Partition 7560 Byte unter der
@@ -430,7 +431,7 @@ KNAPP_2026 = [
     'tp-link-archer-c7-v4',            # Factory-Partition
 ]
 # Wortlaut von adorfer
-KNAPP_2026_TEXT = 'Voraussichtlich knapp mit Gluon 2026.1 (nicht belegt)'
+KNAPP_2026_TEXT = 'Voraussichtlich knapp mit Gluon 2026.1'
 
 # Kurzfassungen fuer den Fall, dass mehrere Hinweise zutreffen: dann zeigt
 # das Infofenster einen Kasten mit Stichpunkten (adorfer 11.12.2026: kurz)

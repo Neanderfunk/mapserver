@@ -376,11 +376,9 @@ def modellschluessel(name):
     return re.sub(r'[^a-z0-9+]', '', name.lower())
 
 
-def gekuerzt(datei, listen=None):
-    """Modellnamen aus den Daten, die zu einem gekuerzten Image gehoeren."""
-    if listen is None:
-        listen = firmware_listen()
-    schluessel = {modellschluessel(n) for liste in listen.values() for n in liste}
+def modelle_zu_images(datei, images):
+    """Modellnamen aus den Daten, die zu einem der Gluon-Imagenamen passen."""
+    schluessel = {modellschluessel(n) for n in images}
     gefunden = set()
     try:
         with open(datei, encoding='utf-8') as f:
@@ -391,6 +389,73 @@ def gekuerzt(datei, listen=None):
     except (OSError, ValueError):
         pass
     return sorted(gefunden)
+
+
+def gekuerzt(datei, listen=None):
+    """Modellnamen aus den Daten, die zu einem gekuerzten Image gehoeren."""
+    if listen is None:
+        listen = firmware_listen()
+    return modelle_zu_images(datei, [n for liste in listen.values() for n in liste])
+
+
+# Blauer Kasten (Fork, modelHints): Geraete, deren Image mit Gluon 2026.1
+# (OpenWrt 25.12, Kernel 6.12) voraussichtlich nicht mehr in den Flash passt.
+# Auftrag adorfer ueber das Buildsystem, 11.12.2026. Upstream laesst in
+# v2026.1.x kein Geraet fallen; wie stark das Image waechst, zeigt erst ein
+# Bau, daher "nicht belegt". Kriterium (Setzung des Buildsystems, kein
+# Messwert): freies jffs2-Overlay hoechstens 1024 KB im stable-Build
+# 26121002sta (imageslive images2025.1/images-1796864653, buildinfo/
+# overlay-*.txt), dazu archer-c7-v4 (Factory-Partition 7560 Byte unter der
+# Grenze). Wie bei den anderen Kaesten ohne "ab Release X".
+KNAPP_2026 = [
+    'tp-link-archer-c6-v2-eu-ru-jp',   # 512 KB
+    'ubiquiti-rocket-m-xm',            # 536
+    'ubiquiti-unifi-ap',               # 536
+    'ubiquiti-nanostation-m-xw',       # 640
+    'tp-link-tl-wr902ac-v1',           # 832
+    'tp-link-archer-c2-v1',            # 896
+    'tp-link-archer-c20-v1',           # 896
+    'tp-link-archer-c50-v1',           # 896
+    'tp-link-cpe510-v1',               # 896
+    'tp-link-cpe510-v3',               # 896
+    'tp-link-wbs510-v1',               # 896
+    'd-link-dir-505',                  # 960
+    'netgear-ex3700',                  # 960
+    'netgear-ex6130',                  # 960
+    'ubiquiti-nanostation-loco-m-xw',  # 960
+    'librerouter-v1',                  # 1024
+    'netgear-r6020',                   # 1024
+    'netgear-wnr2200-8m',              # 1024
+    'tp-link-archer-c60-v1',           # 1024
+    'tp-link-archer-c7-v4',            # Factory-Partition
+]
+# Wortlaut von adorfer
+KNAPP_2026_TEXT = 'Voraussichtlich knapp mit Gluon 2026.1 (nicht belegt)'
+
+# Kurzfassungen fuer den Fall, dass mehrere Hinweise zutreffen: dann zeigt
+# das Infofenster einen Kasten mit Stichpunkten (adorfer 11.12.2026: kurz)
+ALTGERAETE_KURZ = ('Altgerät, bitte ersetzen (<a href="https://neanderfunk.de/'
+                   'freifunk-router-austausch-aktion/" target="_blank" '
+                   'rel="noopener">Austauschaktion</a>)')
+GEKUERZT_KURZ = 'Wenig Speicher, eingeschränkte Funktionen'
+
+
+def hinweise(datei):
+    """modelHints fuer den Fork, in der Rangfolge: der erste Treffer gibt
+    die Farbe des Kastens."""
+    return [
+        {'models': altgeraete(datei), 'text': ALTGERAETE_TEXT,
+         'short': ALTGERAETE_KURZ, 'className': 'eol'},
+        {'models': gekuerzt(datei), 'text': GEKUERZT_TEXT,
+         'short': GEKUERZT_KURZ, 'className': 'deprecated'},
+        {'models': knapp_2026(datei), 'text': KNAPP_2026_TEXT,
+         'className': 'hinweis'},
+    ]
+
+
+def knapp_2026(datei):
+    """Modellnamen aus den Daten, die zu KNAPP_2026 gehoeren."""
+    return modelle_zu_images(datei, KNAPP_2026)
 
 
 # Seiten des Vereins, oben in der Seitenleiste der neander-Karten
@@ -641,10 +706,13 @@ def konfig(titel, pfad, alle):
     # Bis 23.09.2026 stand am Ende dieser Konfiguration ein pauschales
     # deprecation_enabled False. Es kam nach dieser Stelle und hat den Hinweis
     # ueberall abgeschaltet, auch dort, wo die Liste gesetzt war.
-    alt = ({'deprecation_enabled': True,
-            'eol': altgeraete(daten), 'eol_text': ALTGERAETE_TEXT,
-            # gelber Kasten; steht ein Modell in beiden Listen, gewinnt eol
-            'deprecated': gekuerzt(daten), 'deprecation_text': GEKUERZT_TEXT,
+    alt = ({# Ein Kasten je Knoten (adorfer 11.12.2026): alle Hinweise kommen
+            # ueber modelHints (Fork), die meshviewer-eigenen Kaesten sind
+            # aus. eol und deprecated bleiben fuer den Reiter Statistik
+            # ("Veralterungsstatus").
+            'deprecation_enabled': False,
+            'eol': altgeraete(daten), 'deprecated': gekuerzt(daten),
+            'modelHints': hinweise(daten),
             'prometheus': {'url': ZEITREIHE_URL}, 'nodeCharts': diagramme(), 'linkCharts': verbindungsdiagramme(),
             'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
             'nodeAttr': ATTRIBUTE, 'airtime': AIRTIME,

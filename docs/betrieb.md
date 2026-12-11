@@ -1108,7 +1108,10 @@ nimmt dieselben Stile.
 ### Hinweise zu kleinen Geräten
 
 Nur auf den neander-Karten steht im Infofenster eines Knotens ein Kasten,
-wenn sein Modell zu einer dieser Gruppen gehört:
+wenn sein Modell zu einer dieser Gruppen gehört. Es ist immer nur **ein**
+Kasten (adorfer 11.12.2026): Treffen mehrere Gruppen zu, stehen ihre
+Kurzfassungen darin als Stichpunkte, und die Farbe kommt von der ersten
+zutreffenden Gruppe in dieser Reihenfolge:
 
 - **Rot, Altgeräte** (seit 23.09.2026): 4 MB Flash und 32 MB RAM, mit Link
   zur Router-Austauschaktion. Die Liste ist `ALTGERAETE` plus alle Modelle,
@@ -1140,11 +1143,22 @@ wenn sein Modell zu einer dieser Gruppen gehört:
   gleich `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
   auftaucht, bekommt den Kasten mit dem nächsten täglichen Lauf.
 
-Beides sind meshviewer-Bordmittel (`eol`/`eol_text`,
-`deprecated`/`deprecation_text`); steht ein Modell in beiden, zeigt die Karte
-nur den roten. Es gibt nur einen Text je Farbe, der gelbe sagt deshalb "je
-nach Gerät". Dieselben Listen zählt der Reiter Statistik unter
-"Veralterungsstatus" als `deprecated` und `end-of-life`.
+- **Blau, voraussichtlich knapp mit Gluon 2026.1 (nicht belegt)** (seit
+  11.12.2026, Auftrag adorfer über das Buildsystem): Images, deren freies
+  jffs2-Overlay im stable-Build 26121002sta höchstens 1024 KB betrug, dazu
+  Archer C7 v4 (Factory-Partition knapp). Die Grenze ist eine Setzung des
+  Buildsystems, kein Messwert. Liste `KNAPP_2026` von Hand; Quelle
+  imageslive `images2025.1/images-1796864653/buildinfo/overlay-*.txt`.
+  Fällt weg oder wird ersetzt, sobald ein 2026.1-Bau echte Zahlen liefert.
+
+Technik: Fork-Zusatz `modelHints` (meshviewer `lib/infobox/node.ts`), je
+Gruppe `models`, `text` (allein), `short` (als Stichpunkt) und `className`
+(`eol` rot, `deprecated` orange, `hinweis` blau). Die meshviewer-eigenen
+Kästen sind aus (`deprecation_enabled: false`); `eol` und `deprecated`
+stehen trotzdem in der Konfiguration, weil der Reiter Statistik daraus den
+"Veralterungsstatus" zählt (`deprecated` und `end-of-life`). Upstreams
+`nodeWarningRules` (#581) passt nicht: ein Kasten je Regel und an die
+installierte Gluon-Version gebunden.
 
 ### Gerätebilder
 

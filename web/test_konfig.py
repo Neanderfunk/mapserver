@@ -244,3 +244,30 @@ def test_firmware_listen_rueckfall_und_cache(tmp_path, monkeypatch):
 
     monkeypatch.setattr(konfig, 'firmware_abrufen', kaputt)
     assert roh(cache) == frisch
+
+
+def test_knapp_2026(tmp_path):
+    knoten = [{'model': m} for m in (
+        'TP-Link Archer C6 v2 (EU/RU/JP)', 'Ubiquiti UniFi AP', 'D-Link DIR-505',
+        'TP-Link Archer C7 v4',
+        # nicht knapp: andere Variante oder anderes Geraet derselben Familie
+        'TP-Link Archer C6 v2', 'Ubiquiti UniFi AP Pro', 'Ubiquiti UniFi',
+        'Ubiquiti NanoStation M2')]
+    datei = tmp_path / 'meshviewer.json'
+    datei.write_text(json.dumps({'nodes': knoten}))
+    assert konfig.knapp_2026(str(datei)) == [
+        'D-Link DIR-505', 'TP-Link Archer C6 v2 (EU/RU/JP)',
+        'TP-Link Archer C7 v4', 'Ubiquiti UniFi AP']
+    assert len(set(konfig.KNAPP_2026)) == len(konfig.KNAPP_2026) == 20
+
+
+def test_hinweise_rangfolge(tmp_path, monkeypatch):
+    monkeypatch.setattr(konfig, 'firmware_listen', lambda: konfig.FIRMWARE_RUECKFALL)
+    datei = tmp_path / 'meshviewer.json'
+    datei.write_text(json.dumps({'nodes': [
+        {'model': 'D-Link DIR-505'}, {'model': 'Ubiquiti UniFi AP'}]}))
+    h = konfig.hinweise(str(datei))
+    assert [x['className'] for x in h] == ['eol', 'deprecated', 'hinweis']
+    assert 'D-Link DIR-505' in h[1]['models'] and 'D-Link DIR-505' in h[2]['models']
+    assert h[2]['models'] == ['D-Link DIR-505', 'Ubiquiti UniFi AP']
+    assert all(x['text'] for x in h) and h[0]['short'] and h[1]['short']

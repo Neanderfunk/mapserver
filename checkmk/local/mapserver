@@ -14,6 +14,7 @@
 #   mapserver-Sammler     yanic, Alter und Umfang der Gesamtausgabe
 #   mapserver-Abschottung kein Standardweg und kein Forwarding in ihr Netz
 #   mapserver-Batman      Version von Modul und Werkzeug, L2TP-Schnittstellen
+#   mapserver-Firmwarelisten Geraetelisten fuer die Hinweiskaesten, Alter
 #   mapserver-<community>-<ort> je Domain: Originatoren, Gateways, Clients, Knoten
 #                         (nur in der Rolle local/60/mapserver-domains, siehe unten)
 #
@@ -233,6 +234,32 @@ if [ -f "$STAMM" ]; then
     echo "$zustand mapserver-Stammdaten alter_s=$salter;172800;345600|offen=$soffen;1;1 $text"
 else
     echo "1 mapserver-Stammdaten - noch kein Abgleich gelaufen (karte-stammdaten)"
+fi
+
+# --- Firmware-Listen ---------------------------------------------------------
+# Taeglicher Lauf von karte-en-konfig (karte-konfig.timer, 06:15): liest die
+# Geraetelisten fuer die Hinweiskaesten im Infofenster aus den FirmwareConfigs
+# und schreibt sie nur nach erfolgreichem Abruf in den Cache. Scheitert der
+# Abruf (GitHub weg, Liste umbenannt oder leer), laeuft die Karte mit dem
+# letzten Stand weiter und der Cache altert; deshalb erst nach drei Tagen
+# WARN, CRIT gibt es nicht (adorfer 11.12.2026).
+FWLISTEN=${KARTE_FIRMWARE_LISTEN:-/var/lib/karte/firmware-listen.json}
+if [ -f "$FWLISTEN" ]; then
+    falter=$(alter_von "$FWLISTEN")
+    set -- $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(len(d), sum(map(len, d.values())))' "$FWLISTEN" 2>/dev/null || echo "0 0")
+    flisten=$1 feintraege=$2
+    if systemctl is-failed -q karte-konfig.service; then
+        zustand=1; text="letzter Lauf fehlgeschlagen, journalctl -u karte-konfig"
+    elif [ "$falter" -gt 259200 ]; then
+        zustand=1; text="Listen seit $((falter / 86400)) Tagen nicht erneuert, Karte zeigt den alten Stand; journalctl -u karte-konfig"
+    elif [ "$feintraege" -eq 0 ]; then
+        zustand=1; text="Cache $FWLISTEN leer oder nicht lesbar"
+    else
+        zustand=0; text="$feintraege Eintraege in $flisten Listen, vor $((falter / 3600)) Stunden abgerufen"
+    fi
+    echo "$zustand mapserver-Firmwarelisten alter_s=$falter;259200|eintraege=$feintraege $text"
+else
+    echo "1 mapserver-Firmwarelisten - noch kein erfolgreicher Abruf (karte-konfig)"
 fi
 
 # --- Batman ------------------------------------------------------------------

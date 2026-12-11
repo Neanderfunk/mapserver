@@ -504,6 +504,7 @@ Beide lassen sich von Hand aufrufen und geben ihre Zeilen direkt aus.
 | `mapserver-Batman` | weniger L2TP-Schnittstellen da sind als Domains |
 | `mapserver-EN-<ort>` | kein Nachbar, keine Originatoren, kein Gateway oder alte Datei |
 | `mapserver-nginx-konfig` | `nginx -t` scheitert; der laufende nginx merkt das erst beim Neustart |
+| `mapserver-Firmwarelisten` | WARN: `karte-konfig` gescheitert oder die Gerätelisten aus den FirmwareConfigs seit drei Tagen nicht erneuert; die Karte zeigt dann die Hinweiskästen nach dem alten Stand |
 | `mapserver-adressbuch-<community>` | `targets.json` älter als 7 bzw. 15 Minuten oder leer |
 | `mapserver-knotensuche` | `/nf/lookup` über nginx antwortet nicht mit 200 |
 | `mapserver-zeitreihe` | VictoriaMetrics antwortet nicht, keine frischen Werte, oder die Platte wird knapp |
@@ -1136,7 +1137,9 @@ zutreffenden Gruppe in dieser Reihenfolge:
   zum nächsten Release voraus sein (adorfer 11.12.2026). Klappt der Abruf
   nicht, gilt der letzte Stand aus `/var/lib/karte/firmware-listen.json`,
   beim allerersten Lauf ohne Netz `FIRMWARE_RUECKFALL`. Fehlt eine Liste in
-  der Datei oder ist leer, zählt der Abruf als gescheitert. Beim nächsten
+  der Datei oder ist leer, zählt der Abruf als gescheitert. Die Karte merkt
+  davon nichts; Checkmk zeigt es als `mapserver-Firmwarelisten` (WARN nach
+  drei Tagen ohne neuen Stand oder bei gescheitertem Lauf). Beim nächsten
   Release-Zweig der Firmware `FIRMWARE_ROH` umstellen. `gekuerzt()` sucht zu
   den Imagenamen die Modellnamen, die Knoten wirklich melden: Vergleich ohne
   Groß-/Kleinschreibung und ohne Satzzeichen, also `TP-Link Archer C25 v1`

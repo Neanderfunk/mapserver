@@ -1,0 +1,11 @@
+[Unit]
+Description=Kartenkonfiguration neu erzeugen (Geraetelisten aus den FirmwareConfigs, Modelle aus den Daten)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karte-en-konfig
+# konfig schreibt auch die Vhosts; meist unveraendert, ein reload schadet nicht
+ExecStartPost=/usr/sbin/nginx -t -q
+ExecStartPost=/usr/bin/systemctl reload nginx

@@ -115,6 +115,11 @@ install -m 0644 "$HIER/namen.conf" /etc/karte-en/namen.conf
 install -d -m 0755 /etc/karte-en/vorschau
 rsync -rlt --delete --include='*.png' --include='*.txt' --exclude='*' "$HIER/vorschau/" /etc/karte-en/vorschau/
 /usr/local/sbin/karte-en-konfig
+# Einmal am Tag neu erzeugen: Geraetelisten aus den FirmwareConfigs und
+# Modelle aus den Daten (Kaesten fuer kleine Geraete im Infofenster)
+install -m 0644 "$HIER/systemd/karte-konfig.service" "$HIER/systemd/karte-konfig.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now karte-konfig.timer
 chown -R yanic:www-data "$WEB/sites"
 find "$WEB/sites" \( -name config.json -o -name index.html -o -name manifest.webmanifest \
 	-o -name vorschau.png \) -exec chmod 0644 {} +

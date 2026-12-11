@@ -182,28 +182,65 @@ def test_gekuerzt_findet_gemeldete_modellnamen(tmp_path):
         'TP-Link Archer C6 v2 (EU/RU/JP)', 'TP-Link TL-WDR3600 v1',
         'TP-Link TL-WR2543N/ND',
         # nicht gekuerzt: andere Version oder Variante, genug Speicher,
-        # USB fehlt aus anderem Grund (16 MB Flash)
-        'TP-Link TL-WR902AC v4 (EU)', 'TP-Link CPE510 v1', 'TP-Link Archer C6 v2',
-        'Ubiquiti UniFi AC Pro', 'Netgear WNDR3800')]
+        # USB-Port mit genug Flash
+        'TP-Link CPE510 v1', 'TP-Link Archer C6 v2', 'Ubiquiti UniFi AC Pro',
+        'Netgear WNDR3800', 'GL.iNet GL-MT300N v2')]
     knoten.append({})
     datei = tmp_path / 'meshviewer.json'
     datei.write_text(json.dumps({'nodes': knoten}))
-    assert konfig.gekuerzt(str(datei)) == [
+    assert konfig.gekuerzt(str(datei), konfig.FIRMWARE_RUECKFALL) == [
         'GL.iNet GL-AR150', 'Netgear R6120', 'TP-Link Archer C6 v2 (EU/RU/JP)',
         'TP-Link TL-WDR3600 v1', 'TP-Link TL-WR1043ND v2',
         'TP-Link TL-WR2543N/ND', 'Ubiquiti UniFi AP Outdoor+']
 
 
 def test_gekuerzt_ohne_datei(tmp_path):
-    assert konfig.gekuerzt(str(tmp_path / 'fehlt.json')) == []
+    assert konfig.gekuerzt(str(tmp_path / 'fehlt.json'), konfig.FIRMWARE_RUECKFALL) == []
 
 
-def test_gekuerzt_listen():
-    for liste in (konfig.WENIG_RAM_ZWEI_FUNKTEILE, konfig.WENIG_RAM_EIN_FUNKTEIL,
-                  konfig.WENIG_FLASH, konfig.OHNE_USB_WENIG_FLASH):
-        assert len(liste) == len(set(liste))
-    assert not set(konfig.WENIG_RAM_ZWEI_FUNKTEILE) & set(konfig.WENIG_RAM_EIN_FUNKTEIL)
-    alle = set(konfig.GEKUERZT)
-    assert len(alle) == 62
-    # kein Schluessel fuer zwei verschiedene Imagenamen
+def test_rueckfall_ohne_doppelte_schluessel():
+    alle = {n for liste in konfig.FIRMWARE_RUECKFALL.values() for n in liste}
     assert len({konfig.modellschluessel(n) for n in alle}) == len(alle)
+    assert set(konfig.FIRMWARE_RUECKFALL) == {
+        n for namen in konfig.FIRMWARE_LISTEN.values() for n in namen}
+
+
+LUA = """-- Kopf
+local usb_port = device({
+    -- ath79-generic
+    'netgear-wndr3800',
+    'tp-link-tl-wdr3600-v1',  -- 8000k
+})
+-- davon mit weniger Flash
+local usb_wenig_flash = device({
+    'tp-link-tl-wdr3600-v1',  -- 8000k
+    -- 'auskommentiert-v1',
+})
+local lowmem_64m = lowmem_dualradio or lowmem_singleradio
+return usb_port, usb_wenig_flash
+"""
+
+
+def test_lua_listen():
+    assert konfig.lua_listen(LUA) == {
+        'usb_port': ['netgear-wndr3800', 'tp-link-tl-wdr3600-v1'],
+        'usb_wenig_flash': ['tp-link-tl-wdr3600-v1']}
+
+
+def test_firmware_listen_rueckfall_und_cache(tmp_path, monkeypatch):
+    cache = str(tmp_path / 'listen.json')
+    roh = konfig.firmware_listen.__wrapped__
+
+    def kaputt():
+        raise OSError('kein Netz')
+    monkeypatch.setattr(konfig, 'firmware_abrufen', kaputt)
+    assert roh(cache) is konfig.FIRMWARE_RUECKFALL
+
+    frisch = {'lowmem_dualradio': ['a'], 'lowmem_singleradio': ['b'],
+              'lowflash': ['c'], 'usb_wenig_flash': ['d']}
+    monkeypatch.setattr(konfig, 'firmware_abrufen', lambda: frisch)
+    assert roh(cache) == frisch
+    assert json.loads(open(cache).read()) == frisch
+
+    monkeypatch.setattr(konfig, 'firmware_abrufen', kaputt)
+    assert roh(cache) == frisch

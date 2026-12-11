@@ -1115,25 +1115,29 @@ wenn sein Modell zu einer dieser Gruppen gehört:
   die in den Daten auf einer `_EOL`-Domain stehen.
 - **Gelb, gekürzte Firmware** (seit 11.12.2026): Geräte, denen wegen wenig
   RAM oder Flash Pakete fehlen, die sonst jeder Router bekommt, mit Link zur
-  Routerwahl. Grundlage ist `image-customization.lua` der Firmware, in
-  `konfig-erzeugen.py` als Imagenamen abgeschrieben:
-  - `WENIG_RAM_ZWEI_FUNKTEILE` (`lowmem_dualradio`, 64 MB): ohne TLS, WPA3,
-    Band-Steering, SQM, sftp
-  - `WENIG_RAM_EIN_FUNKTEIL` (`lowmem_singleradio`, 64 MB): ohne WPA3,
-    Band-Steering
-  - `WENIG_FLASH` (`lowflash`): ohne SQM
-  - `OHNE_USB_WENIG_FLASH`: USB-Port, aber wegen 8 MB Flash keine
-    USB-Pakete (Blöcke "7M usable firmware space + USB port"). Diese Liste
-    steht so nicht in der Firmware, sie ist abgeleitet: Geräte aus
-    `usb-geraete.lua`, die diese Blöcke ausschließen, mit 8 MB Flash laut
-    Gerätedatenbank. Dieselben Blöcke schließen auch Geräte mit 16 MB und
-    mehr aus (UniFi AC Pro, WNDR3800 u. a.); dort liegt es nicht am Flash,
-    sie bekommen keinen Kasten.
+  Routerwahl. Die Listen pflegt das Buildsystem in den FirmwareConfigs;
+  `konfig-erzeugen.py` liest sie bei jedem Lauf aus dem Release-Zweig auf
+  GitHub (`FIRMWARE_ROH`). Seit 11.12.2026 läuft es täglich um 06:15 per
+  `karte-konfig.timer`; vorher nur bei Einrichtung und bei geänderten
+  Domainnamen (`stammdaten-uebernehmen.py`), neue Modelle in den Daten
+  kamen also erst dann in die Listen.
+  - `lowmem_dualradio` (64 MB, zwei Funkteile): ohne TLS, WPA3,
+    Band-Steering, SQM, sftp, USB
+  - `lowmem_singleradio` (64 MB, ein Funkteil): ohne WPA3, Band-Steering,
+    USB (64-MB-Geräte bekommen kein USB, auch mit Port und genug Flash)
+  - `lowflash` (knappe Factory-Partition): ohne SQM und USB
+  - `usb_wenig_flash` aus `usb-geraete.lua` (USB-Port, aber IMAGE_SIZE unter
+    10 MB): ohne USB
 
-  Ändern sich die Listen in der Firmware, hier nachziehen. `gekuerzt()` sucht
-  dazu die Modellnamen, die Knoten wirklich melden: Vergleich ohne Groß-/
-  Kleinschreibung und ohne Satzzeichen, also `TP-Link Archer C25 v1` gleich
-  `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
+  Die Karte zeigt damit, was künftige Builds können, und darf dem Feld bis
+  zum nächsten Release voraus sein (adorfer 11.12.2026). Klappt der Abruf
+  nicht, gilt der letzte Stand aus `/var/lib/karte/firmware-listen.json`,
+  beim allerersten Lauf ohne Netz `FIRMWARE_RUECKFALL`. Fehlt eine Liste in
+  der Datei oder ist leer, zählt der Abruf als gescheitert. Beim nächsten
+  Release-Zweig der Firmware `FIRMWARE_ROH` umstellen. `gekuerzt()` sucht zu
+  den Imagenamen die Modellnamen, die Knoten wirklich melden: Vergleich ohne
+  Groß-/Kleinschreibung und ohne Satzzeichen, also `TP-Link Archer C25 v1`
+  gleich `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
   auftaucht, bekommt den Kasten mit dem nächsten täglichen Lauf.
 
 Beides sind meshviewer-Bordmittel (`eol`/`eol_text`,

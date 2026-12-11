@@ -1,0 +1,11 @@
+[Unit]
+Description=Kartenkonfiguration einmal am Tag neu erzeugen
+
+[Timer]
+# nach dem Stammdaten-Abgleich (05:40 plus bis zu 20 Minuten)
+OnCalendar=*-*-* 06:15
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

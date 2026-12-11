@@ -11,6 +11,7 @@ Kacheln kommen vom Cache in Duesseldorf, nicht direkt von OSM oder CARTO:
 sonst erfuehre ein fremder Server die Adresse jeder Besucherin. Geraetebilder
 liefern wir ebenfalls selbst aus statt von github.io.
 """
+import functools
 import json
 import re
 import shutil
@@ -18,6 +19,7 @@ from html import escape as html_escape
 import math
 import os
 import sys
+import urllib.request
 
 KONF = '/etc/karte-en/domains.conf'
 WEB = '/var/www/karte-en'
@@ -238,57 +240,122 @@ ALTGERAETE_TEXT = (
 )
 
 # Geraete, deren Firmware wegen wenig RAM oder Flash Pakete fehlen, die sonst
-# jeder Router bekommt (adorfer 11.12.2026). Quelle: templates/common/image-
-# customization.lua der FirmwareConfigs, Zweig v2025.1.x, Stand c0b1e18
-# (10.12.2026). Die Namen sind Gluon-Imagenamen; gekuerzt() sucht dazu die
-# Modellnamen, die die Knoten wirklich melden. Aendern sich die Listen dort,
-# hier nachziehen. Die ersten drei stimmen mit quellen/firmware-abstriche.json
-# der Geraetedatenbank ueberein, die vierte kennt sie nicht.
+# jeder Router bekommt (adorfer 11.12.2026). Die Listen pflegt das
+# Buildsystem in den FirmwareConfigs; die Karte liest sie bei jedem Lauf von
+# dort (taeglich per karte-konfig.timer), damit sie zeigt, was kuenftige
+# Builds koennen (adorfer, 11.12.2026: bis zum naechsten Release darf die
+# Karte dem Feld voraus sein).
 #
-# 64 MB RAM, zwei Funkteile (lowmem_dualradio): ohne TLS, WPA3, Band-Steering,
-# SQM und sftp.
-WENIG_RAM_ZWEI_FUNKTEILE = [
-    'avm-fritz-wlan-repeater-1750e', 'avm-fritz-wlan-repeater-300e',
-    'cudy-wr1000', 'd-link-dir825b1', 'netgear-r6120', 'netgear-wndr3700',
-    'netgear-wndr3700-v2', 'openmesh-om5p', 'tp-link-archer-c2-v3',
-    'tp-link-archer-c20i', 'tp-link-archer-c25-v1', 'tp-link-archer-c50-v3',
-    'tp-link-archer-c58-v1', 'tp-link-archer-c60-v1', 'tp-link-archer-d50-v1',
-    'tp-link-cpe510-v2', 'tp-link-tl-wr902ac-v1',
-]
-# 64 MB RAM, ein Funkteil (lowmem_singleradio): ohne WPA3 und Band-Steering.
-WENIG_RAM_EIN_FUNKTEIL = [
-    'alfa-network-ap121f', 'avm-fritz-wlan-repeater-450e', 'd-link-dap-1330-a1',
-    'd-link-dir-505', 'gl.inet-gl-ar150', 'gl.inet-gl-usb150',
-    'netgear-wnr2200-16m', 'netgear-wnr2200-8m', 'onion-omega',
-    'openmesh-om2p-hs-v1', 'openmesh-om2p-hs-v2', 'openmesh-om2p-hs-v3',
-    'openmesh-om2p-hs-v4', 'openmesh-om2p-lc', 'openmesh-om2p-v2',
-    'openmesh-om2p-v4', 'plasma-cloud-pa300', 'teltonika-rut230-v1',
-    'tp-link-cpe210-v1', 'tp-link-cpe210-v2', 'tp-link-cpe210-v3',
-    'tp-link-cpe220-v3', 'tp-link-tl-wr1043n-v5', 'tp-link-tl-wr1043nd-v2',
-    'tp-link-tl-wr1043nd-v3', 'tp-link-tl-wr1043nd-v4', 'tp-link-wbs210-v1',
-    'tp-link-wbs210-v2', 'ubiquiti-nanostation-loco-m-xw',
-    'ubiquiti-unifi-ap-outdoor+',
-]
-# Knapper Flash (lowflash): ohne SQM.
-WENIG_FLASH = ['tp-link-archer-c6-v2-eu-ru-jp', 'tp-link-archer-c7-v4']
-# USB-Port, aber keine USB-Pakete, weil nur 8 MB Flash (Bloecke "7M usable
-# firmware space + USB port"): Geraete aus usb-geraete.lua, die diese Bloecke
-# ausschliessen und laut Geraetedatenbank 8 MB Flash haben. Manche stehen
-# auch oben. Die Bloecke schliessen auch Geraete mit 16 MB und mehr aus
-# (UniFi AC Pro, WNDR3800 u. a.); bei denen liegt es nicht am Flash, sie
-# stehen bewusst nicht hier.
-OHNE_USB_WENIG_FLASH = [
-    'd-link-dir-505', 'd-link-dir825b1', 'netgear-wndr3700',
-    'netgear-wnr2200-8m', 'tp-link-archer-d50-v1', 'tp-link-td-w8970',
-    'tp-link-td-w8980', 'tp-link-tl-mr3020-v3', 'tp-link-tl-mr3420-v5',
-    'tp-link-tl-mr6400-v5', 'tp-link-tl-wdr3500-v1', 'tp-link-tl-wdr3600-v1',
-    'tp-link-tl-wdr4300-v1', 'tp-link-tl-wr1043nd-v2',
-    'tp-link-tl-wr1043nd-v3', 'tp-link-tl-wr2543n-nd', 'tp-link-tl-wr810n-v1',
-    'tp-link-tl-wr902ac-v1', 'tp-link-tl-wr902ac-v3', 'tp-link-tl-wr902ac-v4',
-    'ubiquiti-rocket-m-xm',
-]
-GEKUERZT = (WENIG_RAM_ZWEI_FUNKTEILE + WENIG_RAM_EIN_FUNKTEIL + WENIG_FLASH
-            + OHNE_USB_WENIG_FLASH)
+#   lowmem_dualradio    64 MB RAM, zwei Funkteile: ohne TLS, WPA3,
+#                       Band-Steering, SQM, sftp, USB
+#   lowmem_singleradio  64 MB RAM, ein Funkteil: ohne WPA3, Band-Steering,
+#                       USB (USB seit FirmwareConfigs b907915 fuer alle mit
+#                       64 MB, auch bei Port und genug Flash)
+#   lowflash            knappe Factory-Partition: ohne SQM und USB
+#   usb_wenig_flash     USB-Port, aber IMAGE_SIZE unter 10 MB: ohne USB
+#
+# Die ersten drei stehen in image-customization.lua, die letzte erzeugt
+# scripts/usb-geraete.py in usb-geraete.lua. Die Namen sind Gluon-Imagenamen;
+# gekuerzt() sucht dazu die Modellnamen, die die Knoten wirklich melden.
+# Beim naechsten Release-Zweig der Firmware FIRMWARE_ROH umstellen.
+FIRMWARE_ROH = ('https://raw.githubusercontent.com/Neanderfunk/FirmwareConfigs/'
+                'v2025.1.x/templates/common/')
+FIRMWARE_LISTEN = {
+    'image-customization.lua': ('lowmem_dualradio', 'lowmem_singleradio', 'lowflash'),
+    'usb-geraete.lua': ('usb_wenig_flash',),
+}
+# Letzter gelesener Stand, falls GitHub nicht antwortet
+FIRMWARE_CACHE = '/var/lib/karte/firmware-listen.json'
+# Rueckfall fuer den allerersten Lauf ohne Netz und ohne Cache: Stand
+# FirmwareConfigs v2025.1.x 937cfcc (11.12.2026). Muss nicht nachgezogen
+# werden, solange der Abruf klappt.
+FIRMWARE_RUECKFALL = {
+    'lowmem_dualradio': [
+        'avm-fritz-wlan-repeater-1750e', 'avm-fritz-wlan-repeater-300e',
+        'cudy-wr1000', 'd-link-dir825b1', 'netgear-r6120', 'netgear-wndr3700',
+        'netgear-wndr3700-v2', 'openmesh-om5p', 'tp-link-archer-c2-v3',
+        'tp-link-archer-c20i', 'tp-link-archer-c25-v1', 'tp-link-archer-c50-v3',
+        'tp-link-archer-c58-v1', 'tp-link-archer-c60-v1',
+        'tp-link-archer-d50-v1', 'tp-link-cpe510-v2', 'tp-link-tl-wr902ac-v1',
+    ],
+    'lowmem_singleradio': [
+        'alfa-network-ap121f', 'avm-fritz-wlan-repeater-450e',
+        'd-link-dap-1330-a1', 'd-link-dir-505', 'gl.inet-gl-ar150',
+        'gl.inet-gl-usb150', 'netgear-wnr2200-16m', 'netgear-wnr2200-8m',
+        'onion-omega', 'openmesh-om2p-hs-v1', 'openmesh-om2p-hs-v2',
+        'openmesh-om2p-hs-v3', 'openmesh-om2p-hs-v4', 'openmesh-om2p-lc',
+        'openmesh-om2p-v2', 'openmesh-om2p-v4', 'plasma-cloud-pa300',
+        'teltonika-rut230-v1', 'tp-link-cpe210-v1', 'tp-link-cpe210-v2',
+        'tp-link-cpe210-v3', 'tp-link-cpe220-v3', 'tp-link-tl-wr1043n-v5',
+        'tp-link-tl-wr1043nd-v2', 'tp-link-tl-wr1043nd-v3',
+        'tp-link-tl-wr1043nd-v4', 'tp-link-wbs210-v1', 'tp-link-wbs210-v2',
+        'ubiquiti-nanostation-loco-m-xw', 'ubiquiti-unifi-ap-outdoor+',
+    ],
+    'lowflash': ['tp-link-archer-c6-v2-eu-ru-jp', 'tp-link-archer-c7-v4'],
+    'usb_wenig_flash': [
+        'd-link-dir-505', 'd-link-dir825b1', 'librerouter-v1',
+        'netgear-wndr3700', 'netgear-wnr2200-8m', 'nexx-wt3020-8m',
+        'openmesh-a40', 'openmesh-a60', 'tp-link-archer-c2-v1',
+        'tp-link-archer-c20-v1', 'tp-link-archer-c20i', 'tp-link-archer-c50-v1',
+        'tp-link-archer-d50-v1', 'tp-link-td-w8970', 'tp-link-td-w8980',
+        'tp-link-tl-mr3020-v3', 'tp-link-tl-mr3420-v5', 'tp-link-tl-mr6400-v5',
+        'tp-link-tl-wdr3500-v1', 'tp-link-tl-wdr3600-v1',
+        'tp-link-tl-wdr4300-v1', 'tp-link-tl-wr1043nd-v2',
+        'tp-link-tl-wr1043nd-v3', 'tp-link-tl-wr2543n-nd',
+        'tp-link-tl-wr810n-v1', 'tp-link-tl-wr902ac-v1',
+        'tp-link-tl-wr902ac-v3', 'tp-link-tl-wr902ac-v4', 'ubiquiti-rocket-m-xm',
+    ],
+}
+
+
+def lua_listen(text):
+    """Alle 'local <name> = device({ ... })' einer Lua-Datei als
+    {name: [imagename, ...]}; Kommentare (--) zaehlen nicht."""
+    ohne = '\n'.join(z.split('--', 1)[0] for z in text.splitlines())
+    return {m.group(1): re.findall(r"'([^']+)'", m.group(2))
+            for m in re.finditer(r'local\s+(\w+)\s*=\s*device\(\{(.*?)\}\)', ohne, re.S)}
+
+
+def firmware_abrufen(roh=FIRMWARE_ROH, timeout=20):
+    """Die Listen aus FIRMWARE_LISTEN frisch aus den FirmwareConfigs.
+    Fehlt eine oder ist leer, ValueError: lieber der alte Stand als eine
+    halbe Liste."""
+    listen = {}
+    for datei, namen in FIRMWARE_LISTEN.items():
+        with urllib.request.urlopen(roh + datei, timeout=timeout) as r:
+            gefunden = lua_listen(r.read().decode('utf-8'))
+        for n in namen:
+            if not gefunden.get(n):
+                raise ValueError(f'{datei}: Liste {n} fehlt oder ist leer')
+            listen[n] = sorted(set(gefunden[n]))
+    return listen
+
+
+@functools.lru_cache(maxsize=None)
+def firmware_listen(cache=FIRMWARE_CACHE):
+    """Frisch abrufen und im Cache ablegen; geht das nicht, der Cache, und
+    ohne Cache der eingebaute Rueckfall."""
+    try:
+        listen = firmware_abrufen()
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        try:
+            with open(cache, encoding='utf-8') as f:
+                listen = json.load(f)
+            print(f'Firmware-Listen aus {cache} ({e})', file=sys.stderr)
+        except (OSError, ValueError):
+            listen = FIRMWARE_RUECKFALL
+            print(f'Firmware-Listen eingebaut, kein Abruf, kein Cache ({e})', file=sys.stderr)
+        return listen
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache + '.neu', 'w', encoding='utf-8') as f:
+            json.dump(listen, f, indent=1)
+        os.replace(cache + '.neu', cache)
+    except OSError as e:
+        print(f'Firmware-Listen: Cache nicht geschrieben ({e})', file=sys.stderr)
+    print(f'  Firmware-Listen: {sum(map(len, listen.values()))} Eintraege aus FirmwareConfigs')
+    return listen
+
 
 # Gelber Kasten im Infofenster (meshviewer: deprecated/deprecation_text).
 # Vorerst nur ein Hinweis, kein Abschaltdatum (adorfer 10.12.2026: "schonmal
@@ -309,9 +376,11 @@ def modellschluessel(name):
     return re.sub(r'[^a-z0-9+]', '', name.lower())
 
 
-def gekuerzt(datei):
+def gekuerzt(datei, listen=None):
     """Modellnamen aus den Daten, die zu einem gekuerzten Image gehoeren."""
-    schluessel = {modellschluessel(n) for n in GEKUERZT}
+    if listen is None:
+        listen = firmware_listen()
+    schluessel = {modellschluessel(n) for liste in listen.values() for n in liste}
     gefunden = set()
     try:
         with open(datei, encoding='utf-8') as f:

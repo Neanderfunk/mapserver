@@ -175,25 +175,35 @@ def test_alte_namen_bauen_service_worker_ab():
     assert os.path.exists(os.path.join(os.path.dirname(__file__), 'sw-abbau.js'))
 
 
-def test_wenig_ram_findet_gemeldete_modellnamen(tmp_path):
+def test_gekuerzt_findet_gemeldete_modellnamen(tmp_path):
     knoten = [{'model': m} for m in (
         'Netgear R6120', 'TP-Link TL-WR1043ND v2', 'GL.iNet GL-AR150',
         'Ubiquiti UniFi AP Outdoor+', 'TP-Link TL-WR1043ND v2',
-        # nicht in den Listen: andere Version, 128 MB, kein Modell
-        'TP-Link TL-WR902AC v3', 'TP-Link CPE510 v1', 'TP-Link Archer C6 v2')]
+        'TP-Link Archer C6 v2 (EU/RU/JP)', 'TP-Link TL-WDR3600 v1',
+        'TP-Link TL-WR2543N/ND',
+        # nicht gekuerzt: andere Version oder Variante, genug Speicher,
+        # USB fehlt aus anderem Grund (16 MB Flash)
+        'TP-Link TL-WR902AC v4 (EU)', 'TP-Link CPE510 v1', 'TP-Link Archer C6 v2',
+        'Ubiquiti UniFi AC Pro', 'Netgear WNDR3800')]
     knoten.append({})
     datei = tmp_path / 'meshviewer.json'
     datei.write_text(json.dumps({'nodes': knoten}))
-    assert konfig.wenig_ram(str(datei)) == [
-        'GL.iNet GL-AR150', 'Netgear R6120', 'TP-Link TL-WR1043ND v2',
-        'Ubiquiti UniFi AP Outdoor+']
+    assert konfig.gekuerzt(str(datei)) == [
+        'GL.iNet GL-AR150', 'Netgear R6120', 'TP-Link Archer C6 v2 (EU/RU/JP)',
+        'TP-Link TL-WDR3600 v1', 'TP-Link TL-WR1043ND v2',
+        'TP-Link TL-WR2543N/ND', 'Ubiquiti UniFi AP Outdoor+']
 
 
-def test_wenig_ram_ohne_datei(tmp_path):
-    assert konfig.wenig_ram(str(tmp_path / 'fehlt.json')) == []
+def test_gekuerzt_ohne_datei(tmp_path):
+    assert konfig.gekuerzt(str(tmp_path / 'fehlt.json')) == []
 
 
-def test_wenig_ram_listen_ohne_doppel():
-    alle = konfig.WENIG_RAM_ZWEI_FUNKTEILE + konfig.WENIG_RAM_EIN_FUNKTEIL
-    assert len(alle) == len(set(alle)) == 47
-    assert len({konfig.modellschluessel(n) for n in alle}) == 47
+def test_gekuerzt_listen():
+    for liste in (konfig.WENIG_RAM_ZWEI_FUNKTEILE, konfig.WENIG_RAM_EIN_FUNKTEIL,
+                  konfig.WENIG_FLASH, konfig.OHNE_USB_WENIG_FLASH):
+        assert len(liste) == len(set(liste))
+    assert not set(konfig.WENIG_RAM_ZWEI_FUNKTEILE) & set(konfig.WENIG_RAM_EIN_FUNKTEIL)
+    alle = set(konfig.GEKUERZT)
+    assert len(alle) == 62
+    # kein Schluessel fuer zwei verschiedene Imagenamen
+    assert len({konfig.modellschluessel(n) for n in alle}) == len(alle)

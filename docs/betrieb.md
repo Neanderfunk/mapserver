@@ -1113,22 +1113,34 @@ wenn sein Modell zu einer dieser Gruppen gehört:
 - **Rot, Altgeräte** (seit 23.09.2026): 4 MB Flash und 32 MB RAM, mit Link
   zur Router-Austauschaktion. Die Liste ist `ALTGERAETE` plus alle Modelle,
   die in den Daten auf einer `_EOL`-Domain stehen.
-- **Gelb, wenig Arbeitsspeicher** (seit 11.12.2026): 64 MB RAM, gekürzte
-  Firmware, mit Link zur Routerwahl. Grundlage sind die Listen
-  `lowmem_dualradio` und `lowmem_singleradio` der Firmware, in
-  `konfig-erzeugen.py` als Imagenamen abgeschrieben
-  (`WENIG_RAM_ZWEI_FUNKTEILE`, `WENIG_RAM_EIN_FUNKTEIL`). Ändern sie sich,
-  dort nachziehen. `wenig_ram()` sucht dazu die Modellnamen, die Knoten
-  wirklich melden: Vergleich ohne Groß-/Kleinschreibung und ohne Satzzeichen,
-  also `TP-Link Archer C25 v1` gleich `tp-link-archer-c25-v1`. Ein Modell, das
-  erst nach dem letzten Lauf auftaucht, bekommt den Kasten mit dem nächsten
-  täglichen Lauf.
+- **Gelb, gekürzte Firmware** (seit 11.12.2026): Geräte, denen wegen wenig
+  RAM oder Flash Pakete fehlen, die sonst jeder Router bekommt, mit Link zur
+  Routerwahl. Grundlage ist `image-customization.lua` der Firmware, in
+  `konfig-erzeugen.py` als Imagenamen abgeschrieben:
+  - `WENIG_RAM_ZWEI_FUNKTEILE` (`lowmem_dualradio`, 64 MB): ohne TLS, WPA3,
+    Band-Steering, SQM, sftp
+  - `WENIG_RAM_EIN_FUNKTEIL` (`lowmem_singleradio`, 64 MB): ohne WPA3,
+    Band-Steering
+  - `WENIG_FLASH` (`lowflash`): ohne SQM
+  - `OHNE_USB_WENIG_FLASH`: USB-Port, aber wegen 8 MB Flash keine
+    USB-Pakete (Blöcke "7M usable firmware space + USB port"). Diese Liste
+    steht so nicht in der Firmware, sie ist abgeleitet: Geräte aus
+    `usb-geraete.lua`, die diese Blöcke ausschließen, mit 8 MB Flash laut
+    Gerätedatenbank. Dieselben Blöcke schließen auch Geräte mit 16 MB und
+    mehr aus (UniFi AC Pro, WNDR3800 u. a.); dort liegt es nicht am Flash,
+    sie bekommen keinen Kasten.
+
+  Ändern sich die Listen in der Firmware, hier nachziehen. `gekuerzt()` sucht
+  dazu die Modellnamen, die Knoten wirklich melden: Vergleich ohne Groß-/
+  Kleinschreibung und ohne Satzzeichen, also `TP-Link Archer C25 v1` gleich
+  `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
+  auftaucht, bekommt den Kasten mit dem nächsten täglichen Lauf.
 
 Beides sind meshviewer-Bordmittel (`eol`/`eol_text`,
 `deprecated`/`deprecation_text`); steht ein Modell in beiden, zeigt die Karte
-nur den roten. Der Text des gelben nennt nur, was beiden Gruppen fehlt (WPA3,
-also das WLAN „Freifunk verschlüsselt“, und Band-Steering). Geräte mit zwei
-Funkteilen haben außerdem kein TLS und kein SQM.
+nur den roten. Es gibt nur einen Text je Farbe, der gelbe sagt deshalb "je
+nach Gerät". Dieselben Listen zählt der Reiter Statistik unter
+"Veralterungsstatus" als `deprecated` und `end-of-life`.
 
 ### Gerätebilder
 

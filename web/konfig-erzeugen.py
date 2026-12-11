@@ -237,14 +237,16 @@ ALTGERAETE_TEXT = (
     'target="_blank" rel="noopener">Zur Router-Austauschaktion</a>'
 )
 
-# Geraete mit 64 MB RAM, die unsere Firmware nur gekuerzt bekommen: die Listen
-# lowmem_dualradio und lowmem_singleradio aus templates/common/image-
-# customization.lua der FirmwareConfigs (Zweig v2025.1.x, Stand c0b1e18,
-# 10.12.2026; gleich mit quellen/firmware-abstriche.json der
-# Geraetedatenbank). Zwei Funkteile: ohne TLS, WPA3, Band-Steering, SQM; ein
-# Funkteil: ohne WPA3 und Band-Steering. Aendern sich die Listen dort, hier
-# nachziehen. Die Namen sind Gluon-Imagenamen; wenig_ram() sucht dazu die
-# Modellnamen, die die Knoten wirklich melden.
+# Geraete, deren Firmware wegen wenig RAM oder Flash Pakete fehlen, die sonst
+# jeder Router bekommt (adorfer 11.12.2026). Quelle: templates/common/image-
+# customization.lua der FirmwareConfigs, Zweig v2025.1.x, Stand c0b1e18
+# (10.12.2026). Die Namen sind Gluon-Imagenamen; gekuerzt() sucht dazu die
+# Modellnamen, die die Knoten wirklich melden. Aendern sich die Listen dort,
+# hier nachziehen. Die ersten drei stimmen mit quellen/firmware-abstriche.json
+# der Geraetedatenbank ueberein, die vierte kennt sie nicht.
+#
+# 64 MB RAM, zwei Funkteile (lowmem_dualradio): ohne TLS, WPA3, Band-Steering,
+# SQM und sftp.
 WENIG_RAM_ZWEI_FUNKTEILE = [
     'avm-fritz-wlan-repeater-1750e', 'avm-fritz-wlan-repeater-300e',
     'cudy-wr1000', 'd-link-dir825b1', 'netgear-r6120', 'netgear-wndr3700',
@@ -253,6 +255,7 @@ WENIG_RAM_ZWEI_FUNKTEILE = [
     'tp-link-archer-c58-v1', 'tp-link-archer-c60-v1', 'tp-link-archer-d50-v1',
     'tp-link-cpe510-v2', 'tp-link-tl-wr902ac-v1',
 ]
+# 64 MB RAM, ein Funkteil (lowmem_singleradio): ohne WPA3 und Band-Steering.
 WENIG_RAM_EIN_FUNKTEIL = [
     'alfa-network-ap121f', 'avm-fritz-wlan-repeater-450e', 'd-link-dap-1330-a1',
     'd-link-dir-505', 'gl.inet-gl-ar150', 'gl.inet-gl-usb150',
@@ -266,15 +269,36 @@ WENIG_RAM_EIN_FUNKTEIL = [
     'tp-link-wbs210-v2', 'ubiquiti-nanostation-loco-m-xw',
     'ubiquiti-unifi-ap-outdoor+',
 ]
+# Knapper Flash (lowflash): ohne SQM.
+WENIG_FLASH = ['tp-link-archer-c6-v2-eu-ru-jp', 'tp-link-archer-c7-v4']
+# USB-Port, aber keine USB-Pakete, weil nur 8 MB Flash (Bloecke "7M usable
+# firmware space + USB port"): Geraete aus usb-geraete.lua, die diese Bloecke
+# ausschliessen und laut Geraetedatenbank 8 MB Flash haben. Manche stehen
+# auch oben. Die Bloecke schliessen auch Geraete mit 16 MB und mehr aus
+# (UniFi AC Pro, WNDR3800 u. a.); bei denen liegt es nicht am Flash, sie
+# stehen bewusst nicht hier.
+OHNE_USB_WENIG_FLASH = [
+    'd-link-dir-505', 'd-link-dir825b1', 'netgear-wndr3700',
+    'netgear-wnr2200-8m', 'tp-link-archer-d50-v1', 'tp-link-td-w8970',
+    'tp-link-td-w8980', 'tp-link-tl-mr3020-v3', 'tp-link-tl-mr3420-v5',
+    'tp-link-tl-mr6400-v5', 'tp-link-tl-wdr3500-v1', 'tp-link-tl-wdr3600-v1',
+    'tp-link-tl-wdr4300-v1', 'tp-link-tl-wr1043nd-v2',
+    'tp-link-tl-wr1043nd-v3', 'tp-link-tl-wr2543n-nd', 'tp-link-tl-wr810n-v1',
+    'tp-link-tl-wr902ac-v1', 'tp-link-tl-wr902ac-v3', 'tp-link-tl-wr902ac-v4',
+    'ubiquiti-rocket-m-xm',
+]
+GEKUERZT = (WENIG_RAM_ZWEI_FUNKTEILE + WENIG_RAM_EIN_FUNKTEIL + WENIG_FLASH
+            + OHNE_USB_WENIG_FLASH)
 
 # Gelber Kasten im Infofenster (meshviewer: deprecated/deprecation_text).
 # Vorerst nur ein Hinweis, kein Abschaltdatum (adorfer 10.12.2026: "schonmal
-# anzaehlen"). Nur was beide Gruppen betrifft, steht im Satz.
-WENIG_RAM_TEXT = (
-    '<b>Wenig Arbeitsspeicher, eingeschränkte Funktionen.</b> Dieses Gerät '
-    'hat nur 64 MB RAM und bekommt deshalb eine gekürzte Firmware, unter '
-    'anderem ohne das WLAN „Freifunk verschlüsselt“. Geräte ohne diese '
-    'Einschränkung zeigt die <a href="https://router.neanderfunk.de/" '
+# anzaehlen"). Ein Text fuer alle Gruppen, daher "je nach Geraet".
+GEKUERZT_TEXT = (
+    '<b>Wenig Speicher, eingeschränkte Funktionen.</b> Dieses Gerät hat wenig '
+    'Arbeitsspeicher oder Flash. Seine Firmware ist deshalb gekürzt, je nach '
+    'Gerät zum Beispiel ohne das WLAN „Freifunk verschlüsselt“, ohne '
+    'Bandbreitenbegrenzung fürs VPN oder ohne USB-Funktionen. Geräte ohne '
+    'diese Einschränkung zeigt die <a href="https://router.neanderfunk.de/" '
     'target="_blank" rel="noopener">Routerwahl</a>.'
 )
 
@@ -285,10 +309,9 @@ def modellschluessel(name):
     return re.sub(r'[^a-z0-9+]', '', name.lower())
 
 
-def wenig_ram(datei):
-    """Modellnamen aus den Daten, die zu einem 64-MB-Image gehoeren."""
-    schluessel = {modellschluessel(n)
-                  for n in WENIG_RAM_ZWEI_FUNKTEILE + WENIG_RAM_EIN_FUNKTEIL}
+def gekuerzt(datei):
+    """Modellnamen aus den Daten, die zu einem gekuerzten Image gehoeren."""
+    schluessel = {modellschluessel(n) for n in GEKUERZT}
     gefunden = set()
     try:
         with open(datei, encoding='utf-8') as f:
@@ -552,7 +575,7 @@ def konfig(titel, pfad, alle):
     alt = ({'deprecation_enabled': True,
             'eol': altgeraete(daten), 'eol_text': ALTGERAETE_TEXT,
             # gelber Kasten; steht ein Modell in beiden Listen, gewinnt eol
-            'deprecated': wenig_ram(daten), 'deprecation_text': WENIG_RAM_TEXT,
+            'deprecated': gekuerzt(daten), 'deprecation_text': GEKUERZT_TEXT,
             'prometheus': {'url': ZEITREIHE_URL}, 'nodeCharts': diagramme(), 'linkCharts': verbindungsdiagramme(),
             'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
             'nodeAttr': ATTRIBUTE, 'airtime': AIRTIME,

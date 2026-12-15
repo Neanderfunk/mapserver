@@ -473,3 +473,16 @@ def test_schwacher_mesh_punkt_nur_wenn_sonst_nichts(tmp_path):
     # hvb-mesh zaehlt auch schwach nicht
     m = meldung(wifi=[w('1', 'hvb-mesh', -80)], uplink=_vpn())
     assert auswertung.auswerten(_k(nid, m), MESHIDS, FL, str(tmp_path))[0]['ziel'] is None
+
+
+def test_manifest_halten():
+    import datetime
+    import manifest
+    jetzt = datetime.datetime(2026, 12, 15, 22, tzinfo=datetime.timezone.utc)
+    frisch = '2026-12-15T21:00:00+00:00'
+    aus = [dict(_a('aaaaaaaaaaa1', letzte=frisch), ziel='05_mon', klaerung=None),
+           dict(_a('aaaaaaaaaaa2', letzte=frisch), ziel='01_vel', klaerung=None)]
+    karte = {'aaaaaaaaaaa1': '25_hvb', 'aaaaaaaaaaa2': '25_hvb'}
+    assert manifest.auswahl(aus, jetzt, karte, {}) == [('aaaaaaaaaaa1', '05_mon'), ('aaaaaaaaaaa2', '01_vel')]
+    hand = {'aaaaaaaaaaa1': manifest.HALTEN}
+    assert manifest.auswahl(aus, jetzt, karte, hand) == [('aaaaaaaaaaa2', '01_vel')]

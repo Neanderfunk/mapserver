@@ -5,6 +5,7 @@
   sudo locator-manifest [--trocken]
   sudo locator-manifest --hand <node_id> <ziel> [<stunden>]   (Vorgabe 72)
   sudo locator-manifest --hand-weg <node_id>
+  sudo locator-manifest --halten <node_id> [<stunden>]          (Vorgabe 72)
   sudo locator-manifest --hand-liste
 
 Aus den abgelegten Ortungsmeldungen (je Knoten die letzte) kommt ein Knoten
@@ -21,7 +22,10 @@ Automatisch aus E11/E12: adorfer 20.11.2026, Position: adorfer 21.11.2026.
 
 Handeintraege (Konzept 4.4 Punkt 5, Klaerung von Hand) stehen in HAND, eine
 Zeile "<node_id> <ziel> <bis>" je Knoten. Sie gehen ohne weitere Pruefung
-ins Manifest, bis sie ablaufen, und haben Vorrang vor der Automatik.
+ins Manifest, bis sie ablaufen, und haben Vorrang vor der Automatik. Ziel
+"halten" (--halten) haelt einen Knoten bis dahin ganz aus dem Manifest,
+etwa fuer einen Test in 25_hvb (adorfer 15.12.2026); Ortung und Auswertung
+laufen fuer ihn weiter. Aufheben mit --hand-weg.
 
 Format: Neanderfunk/packages neanderfunk-nodeplacer/docs/MANIFEST-FORMAT.md,
 FORMAT=1, nur Methode domain (D-045). Signiert wird der Teil vor "---" mit
@@ -43,6 +47,7 @@ import flaechen  # noqa: E402
 import ortung  # noqa: E402
 
 QUELLDOMAIN = '25_hvb'
+HALTEN = 'halten'
 MAX_ALTER = datetime.timedelta(days=3)   # Knoten melden taeglich
 GUELTIG = datetime.timedelta(days=3)     # EXPIRES; laeuft der Timer nicht, verfaellt es
 SCHLUESSEL = os.environ.get('LOCATOR_SCHLUESSEL', '/etc/locator/nodeplacer.secret')
@@ -60,9 +65,10 @@ def auswahl(aus, jetzt, karte=None, hand=None):
     """Zeilen (node_id, ziel) aus dem Ergebnis von auswertung.auswerten.
     karte: {node_id: domain} laut Kartendaten (None: nicht pruefen), hand:
     gueltige Handeintraege {node_id: ziel}, die vorgehen."""
-    zeilen = dict(hand or {})
+    hand = hand or {}
+    zeilen = {n: z for n, z in hand.items() if z != HALTEN}
     for a in aus:
-        if a['node_id'] in zeilen:
+        if a['node_id'] in hand:
             continue
         if a['domain'] != QUELLDOMAIN or a['darf_gehen'] is None:
             continue   # andere Domain, oder lan_switch (schaltet selbst)
@@ -149,6 +155,9 @@ def hand_befehl(args, jetzt):
         return 2
     if args[0] == '--hand-weg':
         h.pop(args[1], None)
+    elif args[0] == '--halten':
+        stunden = float(args[2]) if len(args) > 2 else 72
+        h[args[1]] = (HALTEN, jetzt + datetime.timedelta(hours=stunden))
     else:
         domains = set(ortung.meshids_lesen(auswertung.MESHIDS).values()) - {QUELLDOMAIN}
         if len(args) < 3 or args[2] not in domains:
@@ -173,15 +182,16 @@ def erzeugen(jetzt, trocken=False):
         sys.stdout.write(text)
         return 0
     schreiben(text + '---\n' + signieren(text) + '\n')
-    print('nodeplacer.manifest: %d Knoten%s' % (len(zeilen), ''.join(
-        '\n  %s -> %s%s' % (n, z, ' (von Hand)' if n in hand else '') for n, z in zeilen)))
+    print('nodeplacer.manifest: %d Knoten%s%s' % (len(zeilen), ''.join(
+        '\n  %s -> %s%s' % (n, z, ' (von Hand)' if n in hand else '') for n, z in zeilen), ''.join(
+        '\n  %s gehalten, nicht im Manifest' % n for n, z in sorted(hand.items()) if z == HALTEN)))
     return 0
 
 
 def main():
     jetzt = datetime.datetime.now().astimezone().replace(microsecond=0)
     a = sys.argv[1:]
-    if a and a[0] in ('--hand', '--hand-weg', '--hand-liste'):
+    if a and a[0] in ('--hand', '--hand-weg', '--hand-liste', '--halten'):
         return hand_befehl(a, jetzt)
     return erzeugen(jetzt, '--trocken' in a)
 

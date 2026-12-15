@@ -198,6 +198,34 @@ def vergroebern(lat, lon, raster_m=RASTER_M):
     return round(round(lat / s) * s, 5), round(round(lon / t) * t, 5)
 
 
+# WLANs mit solchen SSIDs gehen nie an einen Ortungsanbieter
+FREIFUNK_SSID = re.compile(r'freifunk|neanderfunk|ffnef|eulenfunk', re.I)
+
+
+def sparsam(m):
+    """Die Meldung so, wie sie abgelegt wird (adorfer 15.12.2026, Konzept
+    4.4 Punkt 7): keine SSIDs, nur das Merkmal "freifunk" fuer den Filter
+    vor dem Anbieter, und eingetragene Koordinaten gleich im 200-m-Raster.
+    Was die Auswertung braucht (BSSID, Pegel, Mesh-ID, Frequenz), bleibt.
+    Ungueltige Koordinaten bleiben stehen, damit die Auswertung den
+    Klaerungsfall zeigt; sie verraten keinen Ort."""
+    m = dict(m)
+    if isinstance(m.get('wifi'), list):
+        netze = []
+        for w in m['wifi']:
+            w = dict(w)
+            ssid = w.pop('ssid', None)
+            if isinstance(ssid, str) and FREIFUNK_SSID.search(ssid):
+                w['freifunk'] = True
+            netze.append(w)
+        m['wifi'] = netze
+    c = m.get('coordinates')
+    if isinstance(c, dict) and ort_gueltig(c.get('lat'), c.get('lon')):
+        lat, lon = vergroebern(c['lat'], c['lon'])
+        m['coordinates'] = dict(c, lat=lat, lon=lon)
+    return m
+
+
 def kern(punkte):
     """Kerngebiet einer Domain: Ballungen (Nachbarschaft BALLUNG_KM) ab
     BALLUNG_MIN Knoten, dazu Einzelknoten bis NAHE_KM daneben. Weiter

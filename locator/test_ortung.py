@@ -108,6 +108,28 @@ def test_annahme_legt_ab(server):
     assert e['x_forwarded_for'] == '192.0.2.10' and e['meldung']['node_id'] == '0123456789ab'
 
 
+def test_annahme_legt_sparsam_ab(server):
+    url, ablage = server
+    netze = [dict(w('a0:00:00:00:00:01'), ssid='FRITZ!Box 7590 XY'),
+             dict(w('a0:00:00:00:00:02'), ssid='Freifunk'),
+             dict(w('a0:00:00:00:00:03', 'vel-mesh'))]
+    m = meldung(wifi=netze, coordinates={'lat': 51.23456, 'lon': 6.98765})
+    assert post(url + '/hvb/locate', json.dumps(m).encode())[0] == 200
+    roh = list(ablage.glob('*/*.json'))[0].read_text()
+    assert '"ssid"' not in roh and 'FRITZ' not in roh and '51.23456' not in roh
+    a = json.loads(roh)['meldung']
+    assert [x.get('freifunk') for x in a['wifi']] == [None, True, None]
+    assert [x['bssid'] for x in a['wifi']] == [x['bssid'] for x in netze]
+    assert a['coordinates'] == dict(zip(('lat', 'lon'), ortung.vergroebern(51.23456, 6.98765)))
+
+
+def test_sparsam_laesst_unsinn_stehen():
+    m = meldung(wifi=[dict(w('1'), ssid=5)], coordinates={'lat': 0, 'lon': 0})
+    s = ortung.sparsam(m)
+    assert s['coordinates'] == {'lat': 0, 'lon': 0} and 'ssid' not in s['wifi'][0]
+    assert m['wifi'][0]['ssid'] == 5   # Eingabe unveraendert
+
+
 def test_annahme_verwirft_unsinn(server):
     url, ablage = server
     assert post(url + '/hvb/locate', b'{kaputt')[0] == 400
@@ -384,6 +406,9 @@ def test_anbieter_nur_fremde_wlans():
             {'bssid': 'a0:00:00:00:00:03', 'ssid': '', 'mesh_id': 'vel-mesh', 'signal': -60},
             {'bssid': 'a2:00:00:00:00:04', 'ssid': 'Handy', 'mesh_id': '', 'signal': -50}]
     assert orten.netze_fuer_anbieter(wifi) == [{'macAddress': 'a0:00:00:00:00:01', 'signalStrength': -70}]
+    # so legt die Annahme seit 15.12.2026 ab: Merkmal statt SSID
+    abgelegt = ortung.sparsam(meldung(wifi=wifi))['wifi']
+    assert orten.netze_fuer_anbieter(abgelegt) == [{'macAddress': 'a0:00:00:00:00:01', 'signalStrength': -70}]
 
 
 def test_flaechen_berechnen():

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Annahme der HVB-Ortung auf map6 (Prototyp): POST /hvb/locate.
 
-Legt jede gueltige Meldung roh ab, eine Datei je Meldung unter
-<ablage>/<JJJJ-MM-TT>/, nur fuer den Dienstnutzer lesbar (0600). Nach 14
-Tagen raeumt locator-aufraeumen.timer sie weg. Nichts wird ausgewertet oder
+Legt jede gueltige Meldung ab, eine Datei je Meldung unter
+<ablage>/<JJJJ-MM-TT>/, nur fuer den Dienstnutzer lesbar (0600). Seit
+15.12.2026 sparsam (ortung.sparsam): ohne SSIDs, Koordinaten im
+200-m-Raster. Nach 14 Tagen raeumt locator-aufraeumen.timer sie weg. Nichts wird ausgewertet oder
 weitergegeben. Antwort 200 mit {"angenommen": true, "netze": n}; der Knoten
 wertet sie nicht aus.
 
@@ -31,7 +32,7 @@ def ablegen(meldung, xff, ua):
     os.makedirs(ordner, mode=0o700, exist_ok=True)
     name = '%s-%s-%s.json' % (jetzt.strftime('%H%M%S'), meldung['node_id'], secrets.token_hex(3))
     inhalt = {'empfangen': jetzt.isoformat(timespec='seconds'),
-              'x_forwarded_for': xff, 'user_agent': ua, 'meldung': meldung}
+              'x_forwarded_for': xff, 'user_agent': ua, 'meldung': ortung.sparsam(meldung)}
     fd = os.open(os.path.join(ordner, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
         json.dump(inhalt, f, ensure_ascii=False)

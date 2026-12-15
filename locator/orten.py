@@ -18,7 +18,6 @@ gibt es noch keinen API-Schluessel.
 import datetime
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.request
@@ -30,7 +29,6 @@ import ortung  # noqa: E402
 POSITIONEN = os.environ.get('LOCATOR_POSITIONEN', '/var/lib/locator/position')
 BEACONDB = 'https://api.beacondb.net/v1/geolocate'
 USER_AGENT = 'neanderfunk-locator/1 (+https://github.com/Neanderfunk/mapserver)'
-FREIFUNK_SSID = re.compile(r'freifunk|neanderfunk|ffnef|eulenfunk', re.I)
 
 
 def netze_fuer_anbieter(wifi):
@@ -39,7 +37,9 @@ def netze_fuer_anbieter(wifi):
     aus = []
     for w in wifi:
         b = w['bssid'].lower()
-        if w.get('mesh_id') or FREIFUNK_SSID.search(w.get('ssid') or ''):
+        # 'freifunk' setzt die Annahme seit 15.12.2026 statt der SSID;
+        # die SSID-Pruefung nur fuer aeltere Ablagen (weg ab 29.12.2026)
+        if w.get('mesh_id') or w.get('freifunk') or ortung.FREIFUNK_SSID.search(w.get('ssid') or ''):
             continue
         try:
             if int(b[:2], 16) & 2:

@@ -11,7 +11,10 @@ User=locator
 Group=locator
 ExecStart=/usr/bin/python3 /usr/local/lib/locator/orten.py
 ProtectSystem=strict
-ReadWritePaths=/var/lib/locator/position
+# zaehler/: Monatszaehler (orten.zaehlen); ausserhalb dieser beiden Pfade
+# ist alles nur lesbar (15.12.2026: zaehler.json direkt unter /var/lib/locator
+# scheiterte mit "Read-only file system")
+ReadWritePaths=/var/lib/locator/position /var/lib/locator/zaehler
 PrivateTmp=true
 ProtectHome=true
 NoNewPrivileges=true

@@ -36,9 +36,10 @@ import ortung  # noqa: E402
 
 ABLAGE = os.environ.get('LOCATOR_ABLAGE', '/var/lib/locator/eingang')
 POSITIONEN = os.environ.get('LOCATOR_POSITIONEN', '/var/lib/locator/position')
-# Monatszaehler von locator-orten; ausserhalb von eingang/ und position/,
-# damit locator-aufraeumen ihn nicht nach 14 Tagen loescht
-ZAEHLER = os.environ.get('LOCATOR_ZAEHLER', '/var/lib/locator/zaehler.json')
+# Monatszaehler von locator-orten; eigenes Verzeichnis, damit
+# locator-aufraeumen ihn nicht nach 14 Tagen loescht und locator-orten.service
+# es beschreiben darf (ReadWritePaths)
+ZAEHLER = os.environ.get('LOCATOR_ZAEHLER', '/var/lib/locator/zaehler/monate.json')
 ZAEHLER_NAMEN = (('treffer', 'Treffer'), ('zu_ungenau', 'zu ungenau'),
                  ('unbekannt', 'unbekannt'), ('zu_wenige', 'zu wenige WLANs'),
                  ('fehler', 'nicht erreichbar'))

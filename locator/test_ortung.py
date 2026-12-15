@@ -420,3 +420,30 @@ def test_flaechen_berechnen():
     k[0]['domain'] = 'nef-01_vel'
     f = flaechen.berechnen(k, ['01_vel', '02_met'])
     assert list(f) == ['01_vel'] and len(f['01_vel']) == 5
+
+
+def test_zaehler(tmp_path):
+    import datetime
+    import auswertung
+    import orten
+    p = str(tmp_path / 'zaehler.json')
+    assert orten.art({'netze': 1}) == 'zu_wenige'
+    assert orten.art({'netze': 3, 'lat': None}) == 'unbekannt'
+    assert orten.art({'netze': 3, 'lat': 51.0, 'genauigkeit': 9000}) == 'zu_ungenau'
+    assert orten.art({'netze': 3, 'lat': 51.0, 'genauigkeit': None}) == 'zu_ungenau'
+    assert orten.art({'netze': 3, 'lat': 51.0, 'genauigkeit': 120}) == 'treffer'
+    dez = datetime.datetime(2026, 12, 15, tzinfo=datetime.timezone.utc)
+    for was in ('unbekannt', 'unbekannt', 'treffer'):
+        orten.zaehlen(was, p, dez)
+    orten.zaehlen('unbekannt', p, datetime.datetime(2027, 1, 2, tzinfo=datetime.timezone.utc))
+    assert json.load(open(p)) == {'2026-12': {'unbekannt': 2, 'treffer': 1}, '2027-01': {'unbekannt': 1}}
+    assert oct(os.stat(p).st_mode & 0o777) == '0o600'
+    assert '2026-12: Treffer 1, zu ungenau 0, unbekannt 2, zu wenige WLANs 0' in auswertung.zaehler_text(p)
+    assert 'noch keine Ortung' in auswertung.zaehler_text(str(tmp_path / 'fehlt.json'))
+
+
+def test_ergebnis_unbekannt_zaehlt_als_unbekannt(monkeypatch):
+    import orten
+    monkeypatch.setattr(orten, 'beacondb', lambda netze: None)
+    e = orten.ergebnis(meldung(wifi=[w('a0:00:00:00:00:01'), w('a0:00:00:00:00:02')]))
+    assert e['netze'] == 2 and orten.art(e) == 'unbekannt'

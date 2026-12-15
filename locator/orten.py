@@ -92,6 +92,39 @@ def ergebnis(m):
     return e
 
 
+def art(e):
+    """Ausgang einer Ortung fuer den Zaehler."""
+    if e.get('netze', 0) < 2:
+        return 'zu_wenige'
+    if e.get('lat') is None:
+        return 'unbekannt'
+    g = e.get('genauigkeit')
+    if not isinstance(g, (int, float)) or g > ortung.MAX_GENAUIGKEIT:
+        return 'zu_ungenau'
+    return 'treffer'
+
+
+def zaehlen(was, pfad=None, jetzt=None):
+    """Monatszaehler ohne Knotenbezug, bleibt dauerhaft stehen (adorfer
+    15.12.2026). Vor allem "unbekannt": mindestens zwei fremde BSSIDs
+    geschickt, beaconDB weiss nichts. Daran laesst sich ablesen, ob ein
+    zweiter Anbieter (Google) etwas braechte. Jede Meldung zaehlt einmal,
+    nur "fehler" je Versuch."""
+    pfad = pfad or auswertung.ZAEHLER
+    monat = (jetzt or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m')
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            z = json.load(f)
+    except (OSError, ValueError):
+        z = {}
+    z.setdefault(monat, {})
+    z[monat][was] = z[monat].get(was, 0) + 1
+    fd = os.open(pfad + '.neu', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(z, f, indent=1, sort_keys=True)
+    os.replace(pfad + '.neu', pfad)
+
+
 def main():
     meshids = ortung.meshids_lesen(auswertung.MESHIDS)
     for nid, k in sorted(auswertung.lesen(auswertung.ABLAGE).items()):
@@ -106,6 +139,7 @@ def main():
             e = ergebnis(m)
         except (OSError, ValueError) as x:
             print('%s: Anbieter nicht erreichbar (%s), naechster Lauf' % (nid, x))
+            zaehlen('fehler')
             continue
         e['datei'] = k['letzte']['datei']
         e['zeit'] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
@@ -113,6 +147,7 @@ def main():
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             json.dump(e, f)
         os.replace(pfad + '.neu', pfad)
+        zaehlen(art(e))
         print('%s: %s' % (nid, e.get('grund') or 'Genauigkeit %s m' % e['genauigkeit']))
     return 0
 

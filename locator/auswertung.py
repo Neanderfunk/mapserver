@@ -36,6 +36,12 @@ import ortung  # noqa: E402
 
 ABLAGE = os.environ.get('LOCATOR_ABLAGE', '/var/lib/locator/eingang')
 POSITIONEN = os.environ.get('LOCATOR_POSITIONEN', '/var/lib/locator/position')
+# Monatszaehler von locator-orten; ausserhalb von eingang/ und position/,
+# damit locator-aufraeumen ihn nicht nach 14 Tagen loescht
+ZAEHLER = os.environ.get('LOCATOR_ZAEHLER', '/var/lib/locator/zaehler.json')
+ZAEHLER_NAMEN = (('treffer', 'Treffer'), ('zu_ungenau', 'zu ungenau'),
+                 ('unbekannt', 'unbekannt'), ('zu_wenige', 'zu wenige WLANs'),
+                 ('fehler', 'nicht erreichbar'))
 KARTE = os.environ.get('LOCATOR_KARTE', '/var/www/karte-en/sites/neander/alle/data/meshviewer.json')
 MESHIDS = os.environ.get('LOCATOR_MESHIDS', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meshids.conf'))
 SCHWELLE = -75  # E11, adorfer 20.11.2026
@@ -204,13 +210,31 @@ def text(aus):
         print()
 
 
+def zaehler_text(pfad=ZAEHLER):
+    """Die Monatszaehler von locator-orten als Text."""
+    try:
+        z = json.load(open(pfad, encoding='utf-8'))
+    except (OSError, ValueError):
+        z = {}
+    zeilen = ['beaconDB je Monat (seit 15.12.2026; unbekannt = mindestens 2 fremde '
+              'BSSIDs, beaconDB weiss nichts):']
+    for monat in sorted(z):
+        zeilen.append('  %s: %s' % (monat, ', '.join(
+            '%s %d' % (name, z[monat].get(k, 0)) for k, name in ZAEHLER_NAMEN)))
+    if not z:
+        zeilen.append('  noch keine Ortung')
+    return '\n'.join(zeilen)
+
+
 if __name__ == '__main__':
     import flaechen
     aus = auswerten(lesen(ABLAGE), ortung.meshids_lesen(MESHIDS), flaechen.lesen(), POSITIONEN, karte_lesen())
     if '--json' in sys.argv:
         json.dump(aus, sys.stdout, ensure_ascii=False, indent=1)
         print()
-    elif not aus:
-        print('keine Meldungen in ' + ABLAGE)
     else:
-        text(aus)
+        if not aus:
+            print('keine Meldungen in ' + ABLAGE)
+        else:
+            text(aus)
+        print(zaehler_text())

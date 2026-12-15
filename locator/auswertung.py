@@ -46,6 +46,11 @@ ZAEHLER_NAMEN = (('treffer', 'Treffer'), ('zu_ungenau', 'zu ungenau'),
 KARTE = os.environ.get('LOCATOR_KARTE', '/var/www/karte-en/sites/neander/alle/data/meshviewer.json')
 MESHIDS = os.environ.get('LOCATOR_MESHIDS', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'meshids.conf'))
 SCHWELLE = -75  # E11, adorfer 20.11.2026
+# Letzter automatischer Weg (adorfer 15.12.2026): ein einzelner Mesh-Punkt bis
+# einschliesslich -88 dBm, aber nur wenn sonst nichts kommt, also weder E11
+# noch eine brauchbare Position (Wizard-Koordinaten oder beaconDB). Solange
+# die Ortung aussteht, wird gewartet.
+SCHWELLE_SCHWACH = -88
 
 
 def lesen(ablage):
@@ -137,9 +142,16 @@ def auswerten(je_knoten, meshids, flaechen=None, positionen=None, karte=None):
             ls = None   # spaeter wieder aus 25_hvb ohne lan_switch: ueberholt
         selbst = bool(m.get('lan_switch'))
         e11 = None if selbst else ortung.zieldomain(partner, SCHWELLE)
-        pos = pz = klaerung = None
+        pos = pz = klaerung = schwach = None
         if not selbst and not e11 and m.get('domain') == '25_hvb' and (flaechen is not None or positionen):
             pos, pz, klaerung = position(e, nid, flaechen, positionen)
+            # Die Position ergibt endgueltig nichts: geortet ohne Ergebnis, zu
+            # ungenau oder ungueltige Koordinaten. Nicht bei "noch nicht
+            # geortet" und nicht ohne Domainflaechen.
+            if klaerung and flaechen and (pos is not None or m.get('coordinates')):
+                schwach = ortung.zieldomain(partner, SCHWELLE_SCHWACH)
+                if schwach:
+                    klaerung = None
         aus.append({
             'node_id': nid,
             'meldungen': k['meldungen'],
@@ -160,8 +172,9 @@ def auswerten(je_knoten, meshids, flaechen=None, positionen=None, karte=None):
             'wuerde_verschieben': e11,
             'position': pos,
             'position_ziel': pz,
-            'ziel': e11 or (pz['ziel'] if pz else None),
-            'weg': 'E11' if e11 else ('Position' if pz else None),
+            'schwach': schwach,
+            'ziel': e11 or (pz['ziel'] if pz else None) or schwach,
+            'weg': 'E11' if e11 else ('Position' if pz else ('Mesh schwach' if schwach else None)),
             'klaerung': klaerung,
             'uplink': m.get('uplink'),
             'darf_gehen': None if selbst else ortung.darf_gehen(m, letzte),
@@ -204,6 +217,9 @@ def text(aus):
                     pz['ziel'], 'Stufe %d km, Feld %s' % (pz['stufe_km'], pz['feld'])
                     if pz['stufe_km'] else 'ausserhalb unseres Gebiets',
                     ', unklar neben %s' % pz['unklar'] if pz['unklar'] else ''))
+            if a.get('schwach'):
+                print('  sonst nichts, schwacher Mesh-Punkt (bis %d dBm) ergibt: %s' % (
+                    SCHWELLE_SCHWACH, a['schwach']))
             if a.get('klaerung'):
                 print('  Klaerung von Hand: ' + a['klaerung'])
             ok, grund = a['darf_gehen']

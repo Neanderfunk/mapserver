@@ -447,3 +447,29 @@ def test_ergebnis_unbekannt_zaehlt_als_unbekannt(monkeypatch):
     monkeypatch.setattr(orten, 'beacondb', lambda netze: None)
     e = orten.ergebnis(meldung(wifi=[w('a0:00:00:00:00:01'), w('a0:00:00:00:00:02')]))
     assert e['netze'] == 2 and orten.art(e) == 'unbekannt'
+
+
+def test_schwacher_mesh_punkt_nur_wenn_sonst_nichts(tmp_path):
+    import auswertung
+    nid = '0123456789ab'
+    (tmp_path / (nid + '.json')).write_text(json.dumps(
+        {'datei': 'x.json', 'quelle': 'beaconDB', 'lat': None, 'lon': None, 'genauigkeit': None,
+         'grund': 'beaconDB kennt die WLANs nicht'}))
+    def a(signal, datei='x.json', **k):
+        m = meldung(wifi=[w('1', 'met-mesh', signal)], uplink=_vpn(), **k)
+        return auswertung.auswerten(_k(nid, m, datei), MESHIDS, FL, str(tmp_path))[0]
+    r = a(-83)
+    assert (r['ziel'], r['weg'], r['klaerung']) == ('02_met', 'Mesh schwach', None)
+    assert a(-88)['ziel'] == '02_met'                      # einschliesslich
+    assert a(-89)['ziel'] is None and a(-89)['klaerung'].startswith('keine Position')
+    # Ortung steht noch aus: warten, nicht schwach entscheiden
+    r = a(-83, 'y.json')
+    assert r['ziel'] is None and r['klaerung'] == 'noch nicht geortet'
+    # Wizard-Koordinaten gehen vor
+    r = a(-83, coordinates={'lat': MITTE[0], 'lon': MITTE[1]})
+    assert (r['ziel'], r['weg']) == ('01_vel', 'Position')
+    # E11 bleibt bei -75
+    assert a(-75)['weg'] == 'E11' and a(-76)['weg'] == 'Mesh schwach'
+    # hvb-mesh zaehlt auch schwach nicht
+    m = meldung(wifi=[w('1', 'hvb-mesh', -80)], uplink=_vpn())
+    assert auswertung.auswerten(_k(nid, m), MESHIDS, FL, str(tmp_path))[0]['ziel'] is None

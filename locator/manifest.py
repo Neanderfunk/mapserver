@@ -14,7 +14,8 @@ ins Manifest, wenn
   - er nicht selbst per LAN-Mesh umschaltet (lan_switch),
   - Regel E11 eine Zieldomain liefert (Mesh-Partner, -75 dBm oder zwei
     Mesh-Punkte), sonst die Position ohne Klaerungsfall (Teil 2,
-    auswertung.position), und das Ziel nicht 25_hvb ist,
+    auswertung.position), sonst ein einzelner Mesh-Punkt bis -88 dBm
+    (adorfer 15.12.2026), und das Ziel nicht 25_hvb ist,
   - Regel E12 "darf gehen: ja" sagt.
 Automatisch aus E11/E12: adorfer 20.11.2026, Position: adorfer 21.11.2026.
 

@@ -56,6 +56,16 @@ weiter sieht. Diagnose von unten nach oben, Schicht für Schicht:
   eigenen Verzeichnis. Eine veraltete Kopie auf der VM holt alte Fassungen
   zurück (28.09.2026, Startausschnitt). Vor jedem Lauf per `git archive`
   auf den Repo-Stand bringen.
+- **`git archive | tar -x` löscht nichts.** Im Repo entfernte Dateien
+  bleiben in der Kopie liegen und werden weiter installiert. Ein schon
+  zurückgenommener Check kam so von Oktober bis Dezember 2026 bei jedem
+  Einspielen zurück. Nach dem Auspacken mit `git ls-files` vergleichen und
+  Überzähliges entfernen.
+- **Proben für systemd-Dienste im Dienst selbst.** `sudo -u <dienstnutzer>`
+  umgeht die Abschottung der Unit (`ProtectSystem=strict`,
+  `ReadWritePaths`). Am 15.12.2026 lief ein neuer Zähler in so einer Probe
+  fehlerfrei, im Dienst brach er mit "Read-only file system" ab. Prüfen
+  heißt: den Dienst starten (`systemctl start`) und sein Journal lesen.
 - **Nur Konfiguration geändert:** `konfig-erzeugen.py` als
   `karte-en-konfig` installieren und ausführen genügt, kein Neubau. Die
   meisten Darstellungsschalter des meshviewer-Forks stehen deshalb in der

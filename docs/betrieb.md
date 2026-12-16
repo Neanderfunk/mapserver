@@ -8,8 +8,10 @@
 | `yanic.service` | fragt alle bat-Instanzen ab, schreibt die JSON-Dateien |
 | `nginx.service` | liefert Build, Konfiguration und Daten aus |
 
-Es gibt keinen Timer und keinen Cron. yanic sammelt im Takt von
-`collect_interval` (eine Minute) und schreibt alle 30 Sekunden.
+Für die Karte selbst gibt es keinen Timer und keinen Cron. yanic sammelt im
+Takt von `collect_interval` (eine Minute) und schreibt alle 30 Sekunden.
+Nebenaufgaben laufen als Timer, etwa Adressbuch, Kennzahlen, Konfiguration
+und HVB-Ortung (siehe [skripte.md](skripte.md)).
 
 ## Wo was liegt
 
@@ -1380,6 +1382,96 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
 - Fällt Grafana aus, bleibt die Karte samt ihren Diagrammen heil.
 - Die `delete`-Abfrage, die yanic einmal am Tag an die Datenbank schickt,
   kennt VictoriaMetrics nicht; die Fehlermeldung im Log ist harmlos.
+
+## HVB-Ortung (locator)
+
+Neue Knoten starten in der versteckten Domain 25_hvb und melden einen
+WLAN-Scan an `locator.ffnef.de/hvb/locate`. Der Mapserver bestimmt daraus
+die Zieldomain und trägt sie in ein signiertes Manifest ein. Der Knoten holt
+es ab und wechselt. Das Konzept mit allen Entscheidungen (E1 bis E14) steht
+im Paketfeed:
+<https://github.com/Neanderfunk/packages/blob/v2025.1.x/docs/konzept-hvb-ortung.md>,
+Abschnitte 4.4 und 4.5. Die Skripte sind in [skripte.md](skripte.md)
+beschrieben.
+
+### Ablauf und Zeiten
+
+1. Der Knoten meldet 60 bis 600 s nach dem Start, danach täglich.
+   `annahme.py` legt die Meldung sparsam ab (siehe unten).
+2. `locator-orten` läuft vor jedem Manifest-Lauf und fragt beaconDB, aber
+   nur bei Knoten, die keinen anderen Weg haben.
+3. `locator-manifest` läuft alle 10 Minuten. Das Manifest gilt 3 Tage
+   (`EXPIRES`). Bleibt der Timer stehen, verfällt es also von selbst.
+4. Der Knoten holt das Manifest stündlich, zu einer festen Minute je
+   Knoten. Danach wechselt er die Domain und startet neu. Sobald er auf der
+   Karte in der Zieldomain steht, nimmt `locator-manifest` ihn wieder
+   heraus.
+
+Zwischen Meldung und Wechsel liegt also bis zu gut eine Stunde.
+
+### Reihenfolge der Wege
+
+| Stufe | Weg | greift, wenn |
+| --- | --- | --- |
+| 1 | LAN-Mesh (`lan_switch`) | der Knoten schaltet selbst um; der Mapserver zeigt es nur an |
+| 2 | E11 | ein Mesh-Punkt einer unserer Domains ab -75 dBm oder zwei Mesh-Punkte derselben Domain mit beliebigem Pegel |
+| 3 | Position aus eingetragenen Koordinaten | die Wizard-Koordinaten ergeben über die Domainflächen ein Ziel |
+| 4 | Position aus beaconDB | mindestens 2 fremde BSSIDs, beaconDB kennt sie, Genauigkeit bis 5 km |
+| 5 | E14, schwacher Mesh-Punkt | ein einzelner Mesh-Punkt bis einschließlich -88 dBm, der stärkste gewinnt |
+| 6 | Klärung von Hand | `locator-manifest --hand`; ein Handeintrag geht allen anderen Wegen vor |
+
+Stufe 5 greift erst, wenn 3 und 4 nichts Brauchbares ergeben haben. Solange
+die Ortung bei beaconDB noch aussteht, wird gewartet. Für alle Wege gilt
+außerdem E12: Der Knoten muss gehen dürfen. Ziele aus einer Position (Stufe 3
+und 4) sind nie LVR- oder Unterkunfts-Domains. Ziele aus dem Mesh (Stufe 2
+und 5) dürfen es sein.
+
+Nicht verwechseln: Die Firmware hat für ihren Inselmodus eine eigene Schwelle
+(-80 dBm). Die ist von der Ortung unabhängig.
+
+### Werkzeuge
+
+```
+sudo locator-auswertung                         je Knoten: letzte Meldung, Mesh-Punkte, Weg und Ziel, E12; am Ende die Monatszähler
+sudo locator-manifest --trocken                 zeigt das Manifest, ohne es zu schreiben
+sudo locator-manifest --hand <id> <ziel> [<h>]  Ziel von Hand, geht vor (Vorgabe 72 h)
+sudo locator-manifest --halten <id> [<h>]       Knoten bleibt aus dem Manifest (Vorgabe 72 h)
+sudo locator-manifest --hand-weg <id>           hebt --hand und --halten auf
+sudo locator-manifest --hand-liste
+```
+
+`--halten` ist zum Ausprobieren gedacht. Steht ein Knoten schon im
+Manifest, lässt sich so ein anderer Weg testen, etwa eine neue Meldung an
+beaconDB, ohne dass er vorher wechselt. Wichtig ist der Zeitpunkt: Hat der
+Knoten das Manifest schon geholt, hilft Halten nicht mehr.
+
+### Was gespeichert wird
+
+- **Meldungen**: ohne SSIDs, ein Freifunk-Netz trägt nur das Merkmal
+  `freifunk`. Koordinaten werden auf ein 200-m-Raster gerundet. Nach
+  14 Tagen werden sie gelöscht (`locator-aufraeumen`).
+- **Positionen** von beaconDB: im 200-m-Raster, ebenfalls 14 Tage.
+- **An beaconDB** gehen nur fremde BSSIDs mit Pegel, keine node_id, keine
+  SSIDs, keine Freifunk-BSSIDs. Die Ortung über die IP ist abgeschaltet.
+- **Monatszähler** in `/var/lib/locator/zaehler/monate.json`, ohne
+  Knotenbezug: Treffer, zu ungenau, unbekannt, zu wenige WLANs und nicht
+  erreichbar. "Unbekannt" heißt: mindestens 2 fremde BSSIDs, aber beaconDB
+  weiß nichts. Der Zähler soll zeigen, ob sich ein zweiter Anbieter lohnen
+  würde.
+
+Google Geolocation ist nicht eingebaut. Auch Google braucht mindestens zwei
+BSSIDs. Es ist zurückgestellt (Stand 16.12.2026): Den bisher einzigen Fall,
+in dem beaconDB nichts wusste, hat Stufe 5 gelöst.
+
+### Erfahrungen
+
+- **beaconDB ist lückenhaft.** Vom Start am 20.11.2026 bis Mitte Dezember
+  wurde beaconDB nie gefragt: Die Knoten ohne anderen Weg sahen weniger als
+  zwei fremde WLANs. Der erste Fall mit genug Netzen kam am 15.12.2026 aus
+  einem Wohngebiet: Von 19 bzw. 24 BSSIDs kannte beaconDB keine einzige.
+  Deshalb gibt es Stufe 5. Derselbe Knoten hörte die Ortsdomain mit
+  -83 dBm. Er wechselte darüber noch in derselben Nacht in die richtige
+  Ortsdomain.
 
 ## Sicherheit
 

@@ -12,7 +12,7 @@ Stand 23.11.2026.
 ## Stumme Domains: "läuft" heißt nicht "liefert"
 
 Die häufigste Störung sieht immer gleich aus: Eine Domain steht auf der Karte
-komplett offline, obwohl jeder Dienst `active` meldet. Bisher fünf Ursachen,
+komplett offline, obwohl jeder Dienst `active` meldet. Bisher sechs Ursachen,
 jede inzwischen vom Wächter (`tunnel/waechter.sh`, alle fünf Minuten) erkannt
 und selbst geheilt:
 
@@ -23,6 +23,7 @@ und selbst geheilt:
 | 30.09.2026 | Broker nimmt den Tunnel an, hängt seine Seite aber nicht an batman | kein batman-Nachbar, zweimal hintereinander | Tunnel neu starten, höchstens einmal je halbe Stunde |
 | 23.10.2026 | yanic lauscht auf einer Link-Local-Adresse, die es nicht mehr gibt (die der zufälligen Start-MAC der bat-Instanz) | gebundene Adresse fehlt auf der Schnittstelle | yanic neu starten; dazu entfernen Hook und Startwarten fremde Link-Local-Adressen |
 | (mesh-announce) | Multicast-Gruppe fehlt nach Neuanlage einer bat-Instanz | Gruppe fehlt in `/proc/net/igmp6` | mesh-announce neu starten |
+| 17.12.2026 | Broker baut den Tunnel ab, er steht zwei Sekunden später wieder; yanic hat danach auf der bat-Instanz keinen Socket mehr, ohne Logzeile (39_sin, elf Stunden) | weniger yanic-Sockets auf einer Schnittstelle als Abfragen in `/etc/yanic-<community>.conf`, frühestens zwei Minuten nach dem Start | yanic neu starten, höchstens einmal je halbe Stunde |
 
 Regel: **Jede neue Spielart bekommt eine Prüfung im Wächter, nicht nur einen
 Absatz in der Doku.** Erkennbar wird so ein Fall von außen fast immer daran,

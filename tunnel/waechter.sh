@@ -106,7 +106,41 @@ for dienst in $(systemctl list-units --no-legend --state=active 'yanic@*.service
 	if [ -n "$weg" ]; then
 		logger -t karte-en "Waechter: $dienst lauscht auf einer Adresse, die es nicht mehr gibt ($weg ), Neustart"
 		systemctl restart "$dienst" || true
+		continue
 	fi
+	# Ebenso stumm: yanic hat auf einer Schnittstelle aus seiner Konfiguration
+	# weniger Sockets als Abfragen, oft gar keinen mehr. Am 17.12.2026 baute
+	# kallisto um 06:08:36 den Tunnel fuer 39_sin ab, map6 hing ihn zwei
+	# Sekunden spaeter wieder an. Danach hatte yanic auf bat-39_sin keinen
+	# Socket mehr, ohne eine Zeile im Log, und Domain 39 fehlte elf Stunden auf
+	# der Karte, obwohl Netz und respondd liefen. Geprueft wird erst zwei
+	# Minuten nach dem Start, und neu gestartet hoechstens einmal je halbe
+	# Stunde, damit ein Fehler, den der Neustart nicht heilt, die Karte nicht
+	# alle fuenf Minuten leert.
+	inst=${dienst#yanic@}; inst=${inst%.service}
+	konf="/etc/yanic-$inst.conf"
+	[ -f "$konf" ] || continue
+	seit=$(systemctl show -p ActiveEnterTimestampMonotonic --value "$dienst")
+	laeuft=$(( $(cut -d. -f1 /proc/uptime) - ${seit:-0} / 1000000 ))
+	[ "$laeuft" -ge 120 ] || continue
+	jetzt=$(date +%s)
+	socks=$(ss -Huanp 2>/dev/null | grep "pid=$pid," | awk '{ print $4 }')
+	fehlt=''
+	for ifn in $(sed -n 's/^ifname = "\(.*\)"$/\1/p' "$konf" | sort -u); do
+		[ -d "/sys/class/net/$ifn" ] || continue
+		soll=$(grep -c "^ifname = \"$ifn\"$" "$konf")
+		ist=$(printf '%s\n' "$socks" | grep -c "%$ifn:" || true)
+		[ "${ist:-0}" -ge "$soll" ] || fehlt="$fehlt $ifn($ist/$soll)"
+	done
+	[ -n "$fehlt" ] || continue
+	zuletzt=$(cat "$MERK/yanic-$inst.sockets" 2>/dev/null || echo 0)
+	if [ $((jetzt - zuletzt)) -lt "$PAUSE" ]; then
+		logger -t karte-en "Waechter: $dienst hat zu wenige Sockets auf$fehlt, Neustart erst nach der Pause"
+		continue
+	fi
+	logger -t karte-en "Waechter: $dienst hat zu wenige Sockets auf$fehlt, Neustart"
+	echo "$jetzt" > "$MERK/yanic-$inst.sockets"
+	systemctl restart "$dienst" || true
 done
 
 # Dritte Aufgabe: mesh-announce (antwortet respondd fuer den Kartenserver

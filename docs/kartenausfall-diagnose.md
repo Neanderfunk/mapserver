@@ -307,4 +307,5 @@ das Gespräch ist billiger als beides:
 | keine VPN-Kanten, keine Gateways | Filter | Supernodes weggefiltert |
 | Collector stirbt beim Start | Ausgabe | Schnittstelle fehlt, Panic |
 | Probe antwortet, yanic nicht, `%ifNNN` in `ss` | respondd | tauber Collector nach Neuanlage der bat-Instanz |
+| Probe antwortet, yanic hat auf der bat-Instanz keinen Socket (`ss -uanp`) | respondd | Socket nach Tunnelabbau durch den Broker verloren (17.12.2026); Wächter startet neu |
 | `nginx -t` scheitert, Karten laufen trotzdem | Ausgabe | alte Konfiguration im Speicher, der naechste Neustart nimmt alles |

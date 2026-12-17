@@ -23,7 +23,7 @@ und selbst geheilt:
 | 30.09.2026 | Broker nimmt den Tunnel an, hängt seine Seite aber nicht an batman | kein batman-Nachbar, zweimal hintereinander | Tunnel neu starten, höchstens einmal je halbe Stunde |
 | 23.10.2026 | yanic lauscht auf einer Link-Local-Adresse, die es nicht mehr gibt (die der zufälligen Start-MAC der bat-Instanz) | gebundene Adresse fehlt auf der Schnittstelle | yanic neu starten; dazu entfernen Hook und Startwarten fremde Link-Local-Adressen |
 | (mesh-announce) | Multicast-Gruppe fehlt nach Neuanlage einer bat-Instanz | Gruppe fehlt in `/proc/net/igmp6` | mesh-announce neu starten |
-| 17.12.2026 | Broker baut den Tunnel ab, er steht zwei Sekunden später wieder; yanic hat danach auf der bat-Instanz keinen Socket mehr, ohne Logzeile (39_sin, elf Stunden) | weniger yanic-Sockets auf einer Schnittstelle als Abfragen in `/etc/yanic-<community>.conf`, frühestens zwei Minuten nach dem Start | yanic neu starten, höchstens einmal je halbe Stunde |
+| 17.12.2026 | Broker baut den Tunnel ab, er steht zwei Sekunden später wieder; yanic hat danach auf der bat-Instanz keinen Socket mehr, ohne Logzeile (39_sin, elf Stunden). Anlass war ein gewollter Neustart der Tunneldigger-Broker durch needrestart nach einem Library-Update; das kommt auf allen Supernodes regelmäßig vor, meist früh morgens | weniger yanic-Sockets auf einer Schnittstelle als Abfragen in `/etc/yanic-<community>.conf`, frühestens zwei Minuten nach dem Start | yanic neu starten, höchstens einmal je halbe Stunde |
 
 Regel: **Jede neue Spielart bekommt eine Prüfung im Wächter, nicht nur einen
 Absatz in der Doku.** Erkennbar wird so ein Fall von außen fast immer daran,

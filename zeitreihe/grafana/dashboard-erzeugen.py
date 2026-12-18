@@ -30,7 +30,10 @@ KURZ = '.*?([^-_]+[-_][^-_]+)'
 
 
 def kurzname(ausdruck, quelle='hostname'):
-    return f'label_replace({ausdruck}, "kurz", "$1", "{quelle}", "{KURZ}")'
+    # Erst der volle Name, dann das Ende, falls das Muster passt. Namen ohne
+    # Bindestrich oder Unterstrich ("Gelbtoni") blieben sonst leer.
+    return (f'label_replace(label_replace({ausdruck}, "kurz", "$1", "{quelle}", "(.*)"), '
+            f'"kurz", "$1", "{quelle}", "{KURZ}")')
 
 
 # Alle Abfragen fassen zusammen. yanic haengt Labels wie Frequenz oder
@@ -961,10 +964,13 @@ DH_ABFRAGEN = [
           % DH_FENSTER),
 ]
 DH_SPALTEN = {'kurz': 'Knoten', 'from': 'von', 'to': 'nach', 'how': 'wodurch',
-              'Value #A': 'Knotenzeit', 'Value #C': 'Uhr gestellt', 'Value #B': 'gesehen',
+              'ziel': 'Ortung: Ziel', 'weg': 'Ortung: Weg', 'Value #B': 'gesehen',
               'Value #E': 'online', 'Value #D': 'zuletzt gesehen', 'domain': 'jetzt in Domain',
-              'ziel': 'Ortung: Ziel', 'weg': 'Ortung: Weg', 'Value #G': 'Ortung: Meldung',
+              'Value #A': 'Knotenzeit', 'Value #C': 'Uhr gestellt', 'Value #G': 'Ortung: Meldung',
               'hostname': 'voller Name', 'nodeid': 'node_id'}
+DH_BREITE = {'Knoten': 170, 'von': 80, 'nach': 85, 'wodurch': 215, 'Ortung: Ziel': 95,
+             'Ortung: Weg': 165, 'gesehen': 150, 'online': 60, 'zuletzt gesehen': 150,
+             'jetzt in Domain': 110, 'Knotenzeit': 150, 'Uhr gestellt': 95, 'Ortung: Meldung': 150}
 DH_WODURCH = {
     'follow-R1': 'follow R1 (Kabel)', 'follow-R2': 'follow R2 (fremde Gateways)',
     'island': 'island (Insel)', 'lan_switch': 'lan_switch (Kabel aus 25_hvb)',
@@ -976,6 +982,7 @@ DH_LEGENDE = """**Wodurch**
 - **island (Insel):** Lange kein Gateway, der Knoten sucht sich per WLAN ein Netz.
 - **lan_switch:** Ein Knoten aus 25_hvb hängt am Kabel eines anderen und übernimmt sofort dessen Domain.
 - **nodeplacer (Mapserver):** Die Entscheidung des Ortungsdienstes auf dem Kartenserver, nur für Knoten aus 25_hvb (andere verschiebt er nie). Der Weg steht unter Ortung: Mesh in Reichweite, Koordinaten, WLAN-Ortung, schwaches Mesh (E14) oder von Hand.
+- **noch nicht gewechselt:** Der Ortungsdienst hat ein Ziel ins Manifest gestellt, der Knoten hat seitdem nicht aus der neuen Domain gemeldet (offline, oder er hat das Manifest noch nicht abgeholt).
 
 **Zeiten**
 
@@ -1038,8 +1045,14 @@ def umzuege(nr, x, y, w, h):
                               {'id': 'custom.cellOptions', 'value': {'type': 'color-text'}}]}
               for n in ('Uhr gestellt', 'online')]
     ueber.append({'matcher': {'id': 'byName', 'options': 'wodurch'},
-                  'properties': [{'id': 'mappings', 'value': [{'type': 'value', 'options': {
-                      k: {'text': v} for k, v in DH_WODURCH.items()}}]}]})
+                  'properties': [{'id': 'mappings', 'value': [
+                      {'type': 'value', 'options': {k: {'text': v} for k, v in DH_WODURCH.items()}},
+                      {'type': 'special', 'options': {'match': 'null+nan',
+                                                      'result': {'text': 'noch nicht gewechselt'}}},
+                      {'type': 'special', 'options': {'match': 'empty',
+                                                      'result': {'text': 'noch nicht gewechselt'}}}]}]})
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'custom.width', 'value': b}]} for n, b in DH_BREITE.items()]
     return {
         'id': nr, 'title': 'Wohin sind Knoten umgezogen?', 'type': 'table', 'datasource': QUELLE,
         'description': 'Letzter automatischer Domainwechsel je Knoten aus den letzten 30 Tagen '

@@ -1365,7 +1365,7 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   Knotenzeit bleibt sichtbar, auch wenn sie falsch ist: „Uhr gestellt =
   nein“ (vor dem 01.11.2026 oder über eine Stunde nach „gesehen“) zeigt einen
   Wechsel ohne NTP. Daneben steht eine Legende (follow R1/R2, island,
-  lan_switch, nodeplacer). Einheiten in Tabellen nur per Override, nie in
+  lan_switch, nodeplacer, noch nicht gewechselt). Einheiten in Tabellen nur per Override, nie in
   `defaults`: dort gelten sie auch für Textspalten, und `dateTimeAsIso`
   machte daraus NaN.
   Multidomain-Firmware (ab RC 26112621sta) meldet als `site` nur `ffnef`,

@@ -486,3 +486,24 @@ def test_manifest_halten():
     assert manifest.auswahl(aus, jetzt, karte, {}) == [('aaaaaaaaaaa1', '05_mon'), ('aaaaaaaaaaa2', '01_vel')]
     hand = {'aaaaaaaaaaa1': manifest.HALTEN}
     assert manifest.auswahl(aus, jetzt, karte, hand) == [('aaaaaaaaaaa2', '01_vel')]
+
+
+def test_manifest_reihen():
+    import datetime
+    import manifest
+    jetzt = datetime.datetime(2026, 12, 18, 12, tzinfo=datetime.timezone.utc)
+    aus = [dict(_a('aaaaaaaaaaa1', letzte='2026-12-18T10:00:00+00:00'), weg='E11'),
+           dict(_a('aaaaaaaaaaa2'), weg='Position', position={'quelle': 'Knoten'}),
+           dict(_a('aaaaaaaaaaa3'), weg='Position', position={'quelle': 'beaconDB'}),
+           dict(_a('aaaaaaaaaaa4'), weg='Mesh schwach')]
+    zeilen = [('aaaaaaaaaaa1', '01_vel'), ('aaaaaaaaaaa2', '21_dias'), ('aaaaaaaaaaa3', '05_mon'),
+              ('aaaaaaaaaaa4', '05_mon'), ('aaaaaaaaaaa5', '02_met')]
+    z = manifest.reihen(zeilen, aus, {'aaaaaaaaaaa5': '02_met'}, jetzt).splitlines()
+    ms = int(jetzt.timestamp() * 1000)
+    assert z[0] == 'nf_locator_ziel{nodeid="aaaaaaaaaaa1",ziel="01_vel",weg="Mesh in Reichweite"} %d %d' % (
+        int(datetime.datetime(2026, 12, 18, 10, tzinfo=datetime.timezone.utc).timestamp()), ms)
+    assert 'weg="Koordinaten"' in z[1]
+    assert 'weg="WLAN-Ortung (beaconDB)"' in z[2]
+    assert 'weg="schwaches Mesh (E14)"' in z[3]
+    assert 'weg="von Hand"' in z[4] and z[4].endswith(' %d %d' % (int(jetzt.timestamp()), ms))
+    assert manifest.reihen([], aus, {}, jetzt) == ''

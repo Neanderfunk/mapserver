@@ -40,6 +40,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auswertung  # noqa: E402
@@ -53,6 +54,12 @@ GUELTIG = datetime.timedelta(days=3)     # EXPIRES; laeuft der Timer nicht, verf
 SCHLUESSEL = os.environ.get('LOCATOR_SCHLUESSEL', '/etc/locator/nodeplacer.secret')
 HAND = os.environ.get('LOCATOR_HAND', '/etc/locator/hand.conf')
 ZIEL = os.environ.get('LOCATOR_MANIFEST', '/var/www/locator/hvb/nodeplacer/nodeplacer.manifest')
+# Jeder Manifest-Eintrag als Reihe nf_locator_ziel{nodeid, ziel, weg}, Wert
+# der Zeitpunkt der Meldung, auf der die Entscheidung beruht (Unix-Sekunden).
+# Damit zeigt Grafana auch Knoten, die nach dem Verschieben nie wieder
+# gemeldet haben (Panel "Wohin sind Knoten umgezogen?", adorfer 18.12.2026).
+ZEITREIHE = os.environ.get('LOCATOR_ZEITREIHE', 'http://127.0.0.1:8428/api/v1/import/prometheus')
+WEGE = {'E11': 'Mesh in Reichweite', 'Mesh schwach': 'schwaches Mesh (E14)'}
 
 
 def zeitformat(t):
@@ -169,6 +176,41 @@ def hand_befehl(args, jetzt):
     return erzeugen(jetzt)
 
 
+def weg(a, hand):
+    """Wie der Mapserver auf das Ziel kam, fuer Menschen lesbar."""
+    if hand:
+        return 'von Hand'
+    if a.get('weg') == 'Position':
+        q = (a.get('position') or {}).get('quelle')
+        return 'Koordinaten' if q == 'Knoten' else 'WLAN-Ortung (%s)' % q
+    return WEGE.get(a.get('weg'), a.get('weg') or '?')
+
+
+def reihen(zeilen, aus, hand, jetzt):
+    """Zeilen im Prometheus-Textformat fuer den Import."""
+    je = {a['node_id']: a for a in aus}
+    ms = int(jetzt.timestamp() * 1000)
+    t = []
+    for n, z in zeilen:
+        a = je.get(n, {})
+        seit = a.get('letzte')
+        seit = datetime.datetime.fromisoformat(seit).timestamp() if seit else jetzt.timestamp()
+        w = weg(a, n in hand).replace('\\', '').replace('"', '')
+        t.append('nf_locator_ziel{nodeid="%s",ziel="%s",weg="%s"} %d %d' % (n, z, w, int(seit), ms))
+    return ''.join(z + '\n' for z in t)
+
+
+def melden(zeilen, aus, hand, jetzt):
+    """In die Zeitreihen; scheitert das, bleibt das Manifest trotzdem."""
+    if not zeilen:
+        return
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            ZEITREIHE, data=reihen(zeilen, aus, hand, jetzt).encode(), method='POST'), timeout=10)
+    except OSError as e:
+        print('Zeitreihe nicht erreichbar: %s' % e, file=sys.stderr)
+
+
 def erzeugen(jetzt, trocken=False):
     utc = jetzt.astimezone(datetime.timezone.utc)
     karte = auswertung.karte_lesen()
@@ -182,6 +224,7 @@ def erzeugen(jetzt, trocken=False):
         sys.stdout.write(text)
         return 0
     schreiben(text + '---\n' + signieren(text) + '\n')
+    melden(zeilen, aus, hand, utc)
     print('nodeplacer.manifest: %d Knoten%s%s' % (len(zeilen), ''.join(
         '\n  %s -> %s%s' % (n, z, ' (von Hand)' if n in hand else '') for n, z in zeilen), ''.join(
         '\n  %s gehalten, nicht im Manifest' % n for n, z in sorted(hand.items()) if z == HALTEN)))

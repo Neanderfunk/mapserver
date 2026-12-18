@@ -926,12 +926,63 @@ TAGE = 'suffix: Tage'
 # from/to/peer_domain/follow_domain sind Domaincodes (21_dias), anders als
 # site. Die Reihen gibt es nur, solange ein Knoten den Teil meldet.
 DH_FENSTER = '[30d]'
-DH_WECHSEL = kurzname(
-    'max by (nodeid, hostname, from, to, how) (last_over_time('
-    '{__name__="nf_domainhelper_last_switch_time", from=~"${domain:regex}"}%(f)s)) * 1000 or '
-    'max by (nodeid, hostname, from, to, how) (last_over_time('
-    '{__name__="nf_domainhelper_last_switch_time", to=~"${domain:regex}"}%(f)s)) * 1000'
-    % {'f': DH_FENSTER})
+DH_M = 'nf_domainhelper_last_switch_time'
+# Eine Zeile je Knoten (adorfer 18.12.2026, mit Packages abgestimmt): der
+# juengste Wechsel aus 30 Tagen, gruppiert nur nach nodeid/from/to/how, damit
+# ein Umbenennen nach dem Wechsel keine zweite Zeile macht. Name und Domain
+# kommen aus der juengsten Reihe des Knotens.
+DH_SW = ('(max by (nodeid, from, to, how) (last_over_time({__name__="%(m)s", from=~"${domain:regex}"}%(f)s)) or '
+         'max by (nodeid, from, to, how) (last_over_time({__name__="%(m)s", to=~"${domain:regex}"}%(f)s)))'
+         % {'m': DH_M, 'f': DH_FENSTER})
+DH_A = 'topk by (nodeid) (1, %s)' % DH_SW
+# Erster Zeitpunkt, zu dem die Karte den Wechsel kennt. 90 Tage zurueck,
+# damit ein Wechsel vom Rand des 30-Tage-Fensters nicht zu jung aussieht.
+DH_TF = 'min by (nodeid, from, to, how) (tfirst_over_time({__name__="%s"}[90d]))' % DH_M
+# Zweite Quelle: Manifest-Eintraege des Ortungsdienstes (locator/manifest.py).
+# So erscheinen auch Knoten, die nach dem Verschieben nie wieder gemeldet haben.
+DH_L = 'max by (nodeid) (last_over_time(nf_locator_ziel{ziel=~"${domain:regex}"}%s))' % DH_FENSTER
+DH_ALLE = '(%s or %s)' % (DH_A, DH_L)
+# Knotenzeit vor dem 01.11.2026 oder mehr als eine Stunde nach "gesehen":
+# Die Uhr war beim Wechsel nicht gestellt (kein NTP). Bei island erwartbar.
+DH_UHR_AB = 1793487600
+DH_ZUERST = DH_A + ' * 1000'
+DH_ABFRAGEN = [
+    ('A', DH_ZUERST),
+    ('B', '(max by (nodeid) (%s and on (nodeid, from, to, how) %s) or (%s unless on (nodeid) %s)) * 1000'
+          % (DH_TF, DH_A, DH_L, DH_A)),
+    ('C', 'max by (nodeid) ((%s >= bool %d) * (%s <= bool on (nodeid, from, to, how) (%s + 3600)))'
+          % (DH_A, DH_UHR_AB, DH_A, DH_TF)),
+    ('D', 'max by (nodeid) (tlast_over_time(node_time.up%s)) * 1000 and on (nodeid) %s' % (DH_FENSTER, DH_ALLE)),
+    ('E', '(max by (nodeid) ((time() - tlast_over_time(node_time.up%s)) < bool 900)) and on (nodeid) %s'
+          % (DH_FENSTER, DH_ALLE)),
+    ('F', kurzname('max by (nodeid, hostname, domain) (topk by (nodeid) (1, tlast_over_time(node_time.up%s)) '
+                   'and on (nodeid) %s)' % (DH_FENSTER, DH_ALLE))),
+    ('G', 'max by (nodeid, ziel, weg) (last_over_time(nf_locator_ziel{ziel=~"${domain:regex}"}%s)) * 1000'
+          % DH_FENSTER),
+]
+DH_SPALTEN = {'kurz': 'Knoten', 'from': 'von', 'to': 'nach', 'how': 'wodurch',
+              'Value #A': 'Knotenzeit', 'Value #C': 'Uhr gestellt', 'Value #B': 'gesehen',
+              'Value #E': 'online', 'Value #D': 'zuletzt gesehen', 'domain': 'jetzt in Domain',
+              'ziel': 'Ortung: Ziel', 'weg': 'Ortung: Weg', 'Value #G': 'Ortung: Meldung',
+              'hostname': 'voller Name', 'nodeid': 'node_id'}
+DH_WODURCH = {
+    'follow-R1': 'follow R1 (Kabel)', 'follow-R2': 'follow R2 (fremde Gateways)',
+    'island': 'island (Insel)', 'lan_switch': 'lan_switch (Kabel aus 25_hvb)',
+    'nodeplacer': 'nodeplacer (Mapserver)'}
+DH_LEGENDE = """**Wodurch**
+
+- **follow R1 (Kabel):** Am Kabel hängt ein Knoten einer anderen Domain mit eigenem VPN, ein Gateway der eigenen Domain kommt höchstens über WLAN. Nach 60 min wechselt der Knoten in dessen Domain.
+- **follow R2 (fremde Gateways):** Es sind nur Gateways einer anderen Domain zu sehen, meist per WLAN hinter einem R1-Knoten. Wechsel nach 60 min, wenn der Supernode die Domain bestätigt.
+- **island (Insel):** Lange kein Gateway, der Knoten sucht sich per WLAN ein Netz.
+- **lan_switch:** Ein Knoten aus 25_hvb hängt am Kabel eines anderen und übernimmt sofort dessen Domain.
+- **nodeplacer (Mapserver):** Die Entscheidung des Ortungsdienstes auf dem Kartenserver, nur für Knoten aus 25_hvb (andere verschiebt er nie). Der Weg steht unter Ortung: Mesh in Reichweite, Koordinaten, WLAN-Ortung, schwaches Mesh (E14) oder von Hand.
+
+**Zeiten**
+
+- **Knotenzeit:** die Uhr des Knotens beim Wechsel. **Uhr gestellt = nein** heißt, er hatte noch kein NTP (bei island erwartbar, sonst ein Befund).
+- **gesehen:** wann die Karte den Wechsel zuerst kannte; sortiert wird danach. Bei Knoten, die nur der Ortungsdienst kennt, die Meldung, auf der seine Entscheidung beruht.
+- **online / zuletzt gesehen / jetzt in Domain:** Stand der Karte. Wer verschoben wurde und seitdem nicht mehr auftaucht, steht hier mit online = nein.
+"""
 
 
 def dh_teil(metrik, art, labels):
@@ -972,6 +1023,50 @@ def tabelle(nr, titel, ausdruck, x, y, w=24, h=8, beschreibung='', spalten=None,
                                        'properties': [{'id': 'unit', 'value': einheit_wert}]}]
                         if einheit_wert else []},
     }
+
+
+def umzuege(nr, x, y, w, h):
+    """Wohin sind Knoten umgezogen? Mehrere Abfragen, je eine Zeile je node_id,
+    zusammengefuehrt ueber das Feld nodeid."""
+    zeiten = ['Knotenzeit', 'gesehen', 'zuletzt gesehen', 'Ortung: Meldung']
+    janein = [{'type': 'value', 'options': {'0': {'text': 'nein', 'color': 'orange'},
+                                            '1': {'text': 'ja', 'color': 'green'}}}]
+    ueber = [{'matcher': {'id': 'byName', 'options': n},
+              'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]} for n in zeiten]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'mappings', 'value': janein},
+                              {'id': 'custom.cellOptions', 'value': {'type': 'color-text'}}]}
+              for n in ('Uhr gestellt', 'online')]
+    ueber.append({'matcher': {'id': 'byName', 'options': 'wodurch'},
+                  'properties': [{'id': 'mappings', 'value': [{'type': 'value', 'options': {
+                      k: {'text': v} for k, v in DH_WODURCH.items()}}]}]})
+    return {
+        'id': nr, 'title': 'Wohin sind Knoten umgezogen?', 'type': 'table', 'datasource': QUELLE,
+        'description': 'Letzter automatischer Domainwechsel je Knoten aus den letzten 30 Tagen '
+                       '(neanderfunk-domainhelper, im Flash gemerkt), dazu Knoten, die der '
+                       'Ortungsdienst aus 25_hvb verschoben hat, auch wenn sie danach nie wieder '
+                       'gemeldet haben. Gefiltert wird über von, nach oder Ortungsziel. '
+                       'Erklärung der Spalten rechts daneben.',
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y},
+        'targets': [dict(ziel(a, '', r), instant=True, range=False, format='table')
+                    for r, a in DH_ABFRAGEN],
+        'transformations': [
+            {'id': 'joinByField', 'options': {'byField': 'nodeid', 'mode': 'outer'}},
+            {'id': 'filterFieldsByName', 'options': {'include': {'names': list(DH_SPALTEN)}}},
+            {'id': 'organize', 'options': {
+                'indexByName': {k: i for i, k in enumerate(DH_SPALTEN)},
+                'renameByName': DH_SPALTEN}},
+            {'id': 'sortBy', 'options': {'fields': {}, 'sort': [{'field': 'gesehen', 'desc': True}]}},
+        ],
+        'options': {'showHeader': True},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto'}}, 'overrides': ueber},
+    }
+
+
+def legende(nr, titel, text, x, y, w, h):
+    return {'id': nr, 'title': titel, 'type': 'text',
+            'gridPos': {'h': h, 'w': w, 'x': x, 'y': y},
+            'options': {'mode': 'markdown', 'content': text}}
 
 
 def domaintabelle(nr, titel, spalten, x, y, w=24, h=8, beschreibung=''):
@@ -1209,18 +1304,9 @@ COMMUNITY_PANELS = [
         ziel(verteilung('model', UNIFI), '{{model}}', 'A'),
     ], 12, 64, min_=0, stapeln=True, sortieren=True),
 
-    tabelle(15, 'Domainwechsel', DH_WECHSEL, 0, 91, h=10,
-            beschreibung='Letzter Domainwechsel je Knoten laut neanderfunk-domainhelper '
-                         '(ab 0.12, Feed b99b4e6, also erst ab dem Build danach), aus den '
-                         'letzten 30 Tagen, neueste zuerst. Der Knoten merkt sich den Wechsel '
-                         'im Flash, er bleibt über Neustart und sysupgrade stehen. Die Zeit '
-                         'kommt vom Knoten: ohne NTP vor dem Wechsel kann sie falsch sein. '
-                         'Gefiltert wird über von oder nach.',
-            sortieren='Zeit',
-            spalten={'kurz': 'Knoten', 'from': 'von', 'to': 'nach', 'how': 'wodurch',
-                     'Value': 'Zeit', 'hostname': 'voller Name', 'nodeid': 'node_id'},
-            einheit_wert='dateTimeAsIso'),
-    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 101, h=8,
+    umzuege(15, 0, 91, 17, 14),
+    legende(19, 'Erklärung zu „Wohin sind Knoten umgezogen?“', DH_LEGENDE, 17, 91, 7, 14),
+    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 105, h=8,
             beschreibung='Was neanderfunk-domainhelper gerade tut, im Normalfall leer. '
                          'Brücke: fremde Domain am Kabel, Zustand bridge (bleibt, Grund in '
                          'Hinweis) oder cut (getrennt), Nachbar mit Domain und node_id. '
@@ -1234,7 +1320,7 @@ COMMUNITY_PANELS = [
                      'Value': 'Alter', 'hostname': 'voller Name', 'nodeid': 'node_id'},
             einheit_wert='s'),
 
-    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 109, h=10,
+    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 113, h=10,
                   beschreibung='Verteilter DHCP, nur Domains mit Knoten, die das Paket '
                                'neanderfunk-ddhcpd haben. Daemon aus: Knoten, deren ddhcpd '
                                'nicht antwortet. Blöcke frei: Median über die Knoten der '
@@ -1247,7 +1333,7 @@ COMMUNITY_PANELS = [
         ziel(IPV4_ROUTER, 'vom Router vergeben', 'A'),
         ziel(IPV4_ALLE + ' - ' + IPV4_ROUTER, 'von den Supernodes vergeben', 'B'),
         ziel('100 * ' + IPV4_ROUTER + ' / ' + IPV4_ALLE, 'Anteil vom Router', 'C'),
-    ], 0, 119, w=24, h=9, min_=0, stapeln=True,
+    ], 0, 123, w=24, h=9, min_=0, stapeln=True,
         abweichend=[flaeche('vom Router vergeben', 'green'),
                     flaeche('von den Supernodes vergeben', 'blue'),
                     anteil_rechts('Anteil vom Router', 'orange')],

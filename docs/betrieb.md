@@ -1356,6 +1356,18 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   wählt über den hinteren Teil der `node_id` (`f2beef00<dd><ss>`) und zeigt
   den Namen aus dem Hostnamen, damit der Verlauf Umbenennungen und
   Domainwechsel übersteht.
+- Community, Panel „Wohin sind Knoten umgezogen?“ (vorher „Domainwechsel“,
+  umgebaut am 18.12.2026 mit Packages): eine Zeile je Knoten, mehrere
+  Abfragen, zusammengeführt per `joinByField` über `nodeid`. Quellen sind
+  `nf_domainhelper_last_switch_time` (vom Knoten, erst sichtbar, wenn er aus
+  der neuen Domain meldet) und `nf_locator_ziel` (Manifest-Einträge des
+  Ortungsdienstes, auch für Knoten, die danach nie wieder melden). Die
+  Knotenzeit bleibt sichtbar, auch wenn sie falsch ist: „Uhr gestellt =
+  nein“ (vor dem 01.11.2026 oder über eine Stunde nach „gesehen“) zeigt einen
+  Wechsel ohne NTP. Daneben steht eine Legende (follow R1/R2, island,
+  lan_switch, nodeplacer). Einheiten in Tabellen nur per Override, nie in
+  `defaults`: dort gelten sie auch für Textspalten, und `dateTimeAsIso`
+  machte daraus NaN.
   Multidomain-Firmware (ab RC 26112621sta) meldet als `site` nur `ffnef`,
   die Domain steht im Label `domain`. Seit 27.11.2026 zählen diese Knoten in
   allen Dashboards in der Domain, in der sie gerade funken; vorher fehlten
@@ -1453,6 +1465,10 @@ Knoten das Manifest schon geholt, hilft Halten nicht mehr.
 - **Positionen** von beaconDB: im 200-m-Raster, ebenfalls 14 Tage.
 - **An beaconDB** gehen nur fremde BSSIDs mit Pegel, keine node_id, keine
   SSIDs, keine Freifunk-BSSIDs. Die Ortung über die IP ist abgeschaltet.
+- **Zeitreihe `nf_locator_ziel`** mit node_id, Ziel und Weg je
+  Manifest-Eintrag, alle 10 Minuten, solange er im Manifest steht. Ohne
+  Ort und ohne WLAN-Daten. Sie speist das Grafana-Panel „Wohin sind Knoten
+  umgezogen?“.
 - **Monatszähler** in `/var/lib/locator/zaehler/monate.json`, ohne
   Knotenbezug: Treffer, zu ungenau, unbekannt, zu wenige WLANs und nicht
   erreichbar. "Unbekannt" heißt: mindestens 2 fremde BSSIDs, aber beaconDB

@@ -964,9 +964,13 @@ def tabelle(nr, titel, ausdruck, x, y, w=24, h=8, beschreibung='', spalten=None,
         ] + ([{'id': 'sortBy', 'options': {'fields': {}, 'sort': [
             {'field': sortieren, 'desc': sortieren == 'Zeit'}]}}] if sortieren else []),
         'options': {'showHeader': True},
-        # Die Einheit gilt nur fuer Zahlen, die Labelspalten sind Text
-        'fieldConfig': {'defaults': {'custom': {'align': 'auto'}, 'unit': einheit_wert},
-                        'overrides': []},
+        # Die Einheit nur an Zahlenspalten. In defaults gilt sie fuer alle
+        # Felder, auch fuer die Labelspalten: mit dateTimeAsIso stand dann
+        # in Knoten, von, nach und wodurch nur NaN (bis 18.12.2026).
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto'}},
+                        'overrides': [{'matcher': {'id': 'byType', 'options': 'number'},
+                                       'properties': [{'id': 'unit', 'value': einheit_wert}]}]
+                        if einheit_wert else []},
     }
 
 

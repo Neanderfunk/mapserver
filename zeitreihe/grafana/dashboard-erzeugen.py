@@ -991,6 +991,68 @@ DH_LEGENDE = """**Wodurch**
 - **online / zuletzt gesehen / jetzt in Domain:** Stand der Karte. Wer verschoben wurde und seitdem nicht mehr auftaucht, steht hier mit online = nein.
 """
 
+# Domain-Bruecken am Kabel ("Domain-Kurzschluss") mit Verlauf, getrennt von
+# den Umzuegen (adorfer 18.12.2026: dort ist die History interessant). Eine
+# Zeile je Knoten, Nachbar und Port; Zustand und Hinweis aus der juengsten
+# Reihe. Alle Abfragen tragen dieselben Labels, Grafana fuehrt sie per merge
+# zusammen. group_left (), damit "on" die uebrigen Labels nicht verwirft.
+#
+# Nur echte Domain-Bruecken (adorfer 18.12.2026): wo sich potentiell zwei
+# Supernodes sehen, also beide Seiten einen Uplink haben. Raus fallen
+# ohne_vpn (dieser Knoten ohne eigenes VPN, der R1-Fall, er folgt)
+# gegenseite_ohne_uplink (der Nachbar folgt) und neu (noch nicht bewertet).
+# locate und abgeschaltet prueft cmd_bridge.sh vor der VPN-Frage; ob dort
+# beide Seiten versorgt sind, ist offen, sie bleiben als potentielle drin.
+BR_M = 'nf_domainhelper_bridge_age'
+BR_K = 'nodeid, peer_domain, peer_node, where'
+BR_L = BR_K + ', hostname, domain, state, note'
+BR_ECHT = 'note!~"ohne_vpn|gegenseite_ohne_uplink|neu"'
+
+
+def br_roll(fn):
+    return ('(%(fn)s({__name__="%(m)s", %(e)s, domain=~"${domain:regex}"}%(f)s) or '
+            '%(fn)s({__name__="%(m)s", %(e)s, peer_domain=~"${domain:regex}"}%(f)s))'
+            % {'fn': fn, 'm': BR_M, 'e': BR_ECHT, 'f': DH_FENSTER})
+
+
+BR_B = 'topk by (%s) (1, %s)' % (BR_K, br_roll('tlast_over_time'))
+BR_ABFRAGEN = [
+    ('A', 'max by (%s) (%s) * 1000' % (BR_L, BR_B)),
+    ('B', 'max by (%s) ((%s * 0 + 1) * on (%s) group_left () min by (%s) (%s)) * 1000'
+          % (BR_L, BR_B, BR_K, BR_K, br_roll('tfirst_over_time'))),
+    ('C', 'max by (%s) ((time() - %s) < bool 900)' % (BR_L, BR_B)),
+    ('D', 'max by (%s) (((%s * 0 + 1) * on (%s) group_left () (max by (%s) (count_over_time('
+          '{__name__="%s", state="cut"}%s)) > bool 0)) or (%s * 0))'
+          % (BR_L, BR_B, BR_K, BR_K, BR_M, DH_FENSTER, BR_B)),
+]
+BR_SPALTEN = {'kurz': 'Knoten', 'domain': 'Domain', 'peer_domain': 'Nachbar-Domain', 'where': 'Port',
+              'state': 'Zustand', 'note': 'Hinweis', 'Value #D': 'getrennt in 30 Tagen',
+              'Value #B': 'zuerst gesehen', 'Value #A': 'zuletzt gesehen', 'Value #C': 'jetzt aktiv',
+              'peer_node': 'Nachbar (node_id)', 'hostname': 'voller Name', 'nodeid': 'node_id'}
+BR_BREITE = {'Knoten': 170, 'Domain': 90, 'Nachbar-Domain': 115, 'Port': 115, 'Zustand': 130,
+             'Hinweis': 200, 'getrennt in 30 Tagen': 145, 'zuerst gesehen': 150,
+             'zuletzt gesehen': 150, 'jetzt aktiv': 90, 'Nachbar (node_id)': 130}
+BR_ZUSTAND = {'bridge': 'verbunden (bridge)', 'cut': 'getrennt (cut)'}
+BR_HINWEIS = {'neu': 'neu, Frist läuft', 'ohne_vpn': 'ohne eigenes VPN',
+              'gegenseite_ohne_uplink': 'Gegenseite ohne Uplink', 'eigene_am_lan': 'eigene Domain am LAN',
+              'keine_schnittstelle': 'keine Schnittstelle', 'locate': 'Domain mit Ortung',
+              'abgeschaltet': 'Trennen abgeschaltet'}
+BR_LEGENDE = """**Domain-Brücke** (Domain-Kurzschluss): Am Kabel hängt ein Knoten einer anderen Domain, die batman-Wolken verschmelzen. **Hier stehen nur echte:** beide Seiten haben einen Uplink, zwei Supernodes sehen sich potentiell. Nicht hier, weil harmlos und in „Wohin sind Knoten umgezogen?“ sichtbar: Knoten ohne eigenes VPN (sie folgen per R1) und Nachbarn ohne Uplink (sie folgen uns). Den Momentstand aller Brücken zeigt „Domainhelper gerade aktiv“.
+
+**Zustand**
+
+- **verbunden (bridge):** erkannt, der Knoten trennt nicht. Der Grund steht im Hinweis.
+- **getrennt (cut):** batman am Port verworfen, bis zum nächsten Neustart. Nur wenn dieser Knoten eigenes VPN hat und die Gegenseite einen Uplink. Wechselt der Nachbar herüber, wird sofort wieder verbunden. Gegen 25_hvb wird nie getrennt.
+
+**Hinweis**
+
+- **eigene Domain am LAN:** ohne Port-Isolation (swconfig) hängen am selben LAN auch Knoten der eigenen Domain.
+- **keine Schnittstelle:** weder Bridge noch gluon_wired-Interface zum Port, Trennen technisch nicht möglich.
+- **Domain mit Ortung** (25_hvb, lan_switch schaltet um) und **Trennen abgeschaltet** (uci): Hier prüft der Knoten die Uplinks nicht, die Brücke ist also nur potentiell echt.
+
+**getrennt in 30 Tagen:** ob es im Zeitraum mindestens einmal einen cut gab. **jetzt aktiv:** die Brücke wird gerade gemeldet.
+"""
+
 
 def dh_teil(metrik, art, labels):
     return ('label_replace(max by (nodeid, hostname, %s) (%s), '
@@ -1025,7 +1087,7 @@ def tabelle(nr, titel, ausdruck, x, y, w=24, h=8, beschreibung='', spalten=None,
         # Die Einheit nur an Zahlenspalten. In defaults gilt sie fuer alle
         # Felder, auch fuer die Labelspalten: mit dateTimeAsIso stand dann
         # in Knoten, von, nach und wodurch nur NaN (bis 18.12.2026).
-        'fieldConfig': {'defaults': {'custom': {'align': 'auto'}},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True}},
                         'overrides': [{'matcher': {'id': 'byType', 'options': 'number'},
                                        'properties': [{'id': 'unit', 'value': einheit_wert}]}]
                         if einheit_wert else []},
@@ -1072,7 +1134,49 @@ def umzuege(nr, x, y, w, h):
             {'id': 'sortBy', 'options': {'fields': {}, 'sort': [{'field': 'gesehen', 'desc': True}]}},
         ],
         'options': {'showHeader': True},
-        'fieldConfig': {'defaults': {'custom': {'align': 'auto'}}, 'overrides': ueber},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True}}, 'overrides': ueber},
+    }
+
+
+def bruecken(nr, x, y, w, h):
+    """Domain-Bruecken am Kabel mit Verlauf (30 Tage)."""
+    janein = [{'type': 'value', 'options': {'0': {'text': 'nein', 'color': 'text'},
+                                            '1': {'text': 'ja', 'color': 'orange'}}}]
+    ueber = [{'matcher': {'id': 'byName', 'options': n},
+              'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]}
+             for n in ('zuerst gesehen', 'zuletzt gesehen')]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'mappings', 'value': janein},
+                              {'id': 'custom.cellOptions', 'value': {'type': 'color-text'}}]}
+              for n in ('getrennt in 30 Tagen', 'jetzt aktiv')]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'mappings', 'value': [{'type': 'value', 'options': {
+                   k: {'text': v} for k, v in t.items()}}]}]}
+              for n, t in (('Zustand', BR_ZUSTAND), ('Hinweis', BR_HINWEIS))]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'custom.width', 'value': b}]} for n, b in BR_BREITE.items()]
+    return {
+        'id': nr, 'title': 'Echte Domain-Brücken am Kabel (30 Tage)', 'type': 'table', 'datasource': QUELLE,
+        'description': 'Domain-Kurzschlüsse am Kabel laut neanderfunk-domainhelper (bridge), nur '
+                       'wo beide Seiten einen Uplink haben, mit Verlauf: eine Zeile je Knoten, '
+                       'Nachbar und Port, Zustand und Hinweis aus der jüngsten Meldung. Daten ab '
+                       '24.11.2026. Gefiltert wird über die eigene oder die Nachbar-Domain. '
+                       'Erklärung rechts daneben.',
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y},
+        'targets': [dict(ziel(a, '', r), instant=True, range=False, format='table')
+                    for r, a in [(r, kurzname(a) if r == 'A' else a) for r, a in BR_ABFRAGEN]],
+        'transformations': [
+            {'id': 'merge', 'options': {}},
+            {'id': 'filterFieldsByName', 'options': {'include': {'names': list(BR_SPALTEN)}}},
+            {'id': 'organize', 'options': {
+                'indexByName': {k: i for i, k in enumerate(BR_SPALTEN)},
+                'renameByName': BR_SPALTEN}},
+            {'id': 'sortBy', 'options': {'fields': {}, 'sort': [{'field': 'zuletzt gesehen', 'desc': True}]}},
+        ],
+        'options': {'showHeader': True},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True},
+                                     'noValue': 'keine echte Domain-Brücke im Zeitraum'},
+                        'overrides': ueber},
     }
 
 
@@ -1319,7 +1423,9 @@ COMMUNITY_PANELS = [
 
     umzuege(15, 0, 91, 17, 14),
     legende(19, 'Erklärung zu „Wohin sind Knoten umgezogen?“', DH_LEGENDE, 17, 91, 7, 14),
-    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 105, h=8,
+    bruecken(20, 0, 105, 17, 13),
+    legende(21, 'Erklärung zu „Echte Domain-Brücken am Kabel“', BR_LEGENDE, 17, 105, 7, 13),
+    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 118, h=8,
             beschreibung='Was neanderfunk-domainhelper gerade tut, im Normalfall leer. '
                          'Brücke: fremde Domain am Kabel, Zustand bridge (bleibt, Grund in '
                          'Hinweis) oder cut (getrennt), Nachbar mit Domain und node_id. '
@@ -1333,7 +1439,7 @@ COMMUNITY_PANELS = [
                      'Value': 'Alter', 'hostname': 'voller Name', 'nodeid': 'node_id'},
             einheit_wert='s'),
 
-    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 113, h=10,
+    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 126, h=10,
                   beschreibung='Verteilter DHCP, nur Domains mit Knoten, die das Paket '
                                'neanderfunk-ddhcpd haben. Daemon aus: Knoten, deren ddhcpd '
                                'nicht antwortet. Blöcke frei: Median über die Knoten der '
@@ -1346,7 +1452,7 @@ COMMUNITY_PANELS = [
         ziel(IPV4_ROUTER, 'vom Router vergeben', 'A'),
         ziel(IPV4_ALLE + ' - ' + IPV4_ROUTER, 'von den Supernodes vergeben', 'B'),
         ziel('100 * ' + IPV4_ROUTER + ' / ' + IPV4_ALLE, 'Anteil vom Router', 'C'),
-    ], 0, 123, w=24, h=9, min_=0, stapeln=True,
+    ], 0, 136, w=24, h=9, min_=0, stapeln=True,
         abweichend=[flaeche('vom Router vergeben', 'green'),
                     flaeche('von den Supernodes vergeben', 'blue'),
                     anteil_rechts('Anteil vom Router', 'orange')],

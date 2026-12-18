@@ -1368,6 +1368,17 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   lan_switch, nodeplacer, noch nicht gewechselt). Einheiten in Tabellen nur per Override, nie in
   `defaults`: dort gelten sie auch für Textspalten, und `dateTimeAsIso`
   machte daraus NaN.
+- Community, Panel „Echte Domain-Brücken am Kabel (30 Tage)“ (seit
+  18.12.2026, adorfer: dort ist der Verlauf interessant): eine Zeile je
+  Knoten, Nachbar und Port aus `nf_domainhelper_bridge_age`, Zustand und
+  Hinweis aus der jüngsten Reihe, vier Abfragen mit gleichen Labels per
+  `merge`. Nur echte Brücken, bei denen sich potentiell zwei Supernodes
+  sehen: Hinweise `ohne_vpn` (R1-Fall), `gegenseite_ohne_uplink` und `neu`
+  fallen weg; `locate` und `abgeschaltet` bleiben als potentielle drin,
+  weil der Knoten dort die Uplinks nicht prüft. Stand 18.12.2026: keine
+  einzige im Zeitraum. Achtung bei PromQL: `a * on (x) b` behält nur die
+  Labels aus `on`; wer die übrigen braucht, schreibt `group_left ()`.
+- Alle Tabellen im Community-Dashboard haben Spaltenfilter.
   Multidomain-Firmware (ab RC 26112621sta) meldet als `site` nur `ffnef`,
   die Domain steht im Label `domain`. Seit 27.11.2026 zählen diese Knoten in
   allen Dashboards in der Domain, in der sie gerade funken; vorher fehlten

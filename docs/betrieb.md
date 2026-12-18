@@ -1390,6 +1390,8 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
     (`nf_foreign_gateways_count`, Tag `peer_domain` = Domainnummer;
     `nf_foreign_gateways_sum_count` 0 bei `{}`, fehlt bei gescheiterter
     Abfrage). Belegt echte Brücken auch hinter Knoten ohne domainhelper.
+    Auf allen sieben Supernodes seit 18.12.2026 (sn-ansible 31f285d); am
+    selben Tag meldeten alle 48 Instanzen 0, im Einklang mit den Knoten.
   - „Knoten online mit falscher Uhrzeit (über 5 min)“: `node_time.offset`
     aus `statistics.time` (Knotenuhr minus Empfang). Bis 10 s sind normal
     (verzögerte respondd-Antwort), adorfer: erst ab 5 min interessant.
@@ -1617,9 +1619,25 @@ Das holt den Zweig `neanderfunk` des Forks, baut und ersetzt den Build. Alle
 `config.json` und die nginx-Site werden dabei neu erzeugt, die
 Startausschnitte also an die aktuellen Knotenkoordinaten angepasst.
 
-**yanic** auf eine neue Version: `YANIC_TAG` in `sammler/einrichten.sh`
-ändern, Skript erneut laufen lassen. Die Konfiguration wird neu erzeugt, also
-vorher prüfen, ob die neue Version dieselben Felder erwartet.
+**yanic** kommt aus dem Fork, Zweig `neanderfunk` (`YANIC_QUELLE`,
+`YANIC_ZWEIG` in `sammler/einrichten.sh`). Neue Commits im Fork: Tests
+(`go test ./...`), pushen, dann auf map6 entweder `sammler/einrichten.sh`
+laufen lassen (erzeugt auch Konfiguration und Timer neu) oder, wenn sich nur
+der Code geändert hat, nur neu bauen und die betroffene Instanz neu starten
+(so am 18.12.2026):
+
+```bash
+[ "$(hostname)" = map.freifunk.space ] || exit 1
+git -C /usr/local/src/yanic fetch -q origin "+refs/heads/neanderfunk:refs/remotes/origin/neanderfunk"
+git -C /usr/local/src/yanic checkout -q --force origin/neanderfunk
+( cd /usr/local/src/yanic && GOFLAGS=-mod=mod go build -o /usr/local/bin/yanic.neu . )
+mv /usr/local/bin/yanic.neu /usr/local/bin/yanic
+systemctl restart yanic@neander
+```
+
+Die übrigen Instanzen nehmen die neue Fassung bei ihrem nächsten Neustart.
+Neue Felder brauchen in VictoriaMetrics ein bis zwei Minuten, bis sie in
+Abfragen auftauchen.
 
 **Grafana** kommt aus der Paketquelle apt.grafana.com und ist seit
 24.10.2026 auf die Hauptversion 13 festgenagelt

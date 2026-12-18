@@ -934,8 +934,8 @@ DH_M = 'nf_domainhelper_last_switch_time'
 # juengste Wechsel aus 30 Tagen, gruppiert nur nach nodeid/from/to/how, damit
 # ein Umbenennen nach dem Wechsel keine zweite Zeile macht. Name und Domain
 # kommen aus der juengsten Reihe des Knotens.
-DH_SW = ('(max by (nodeid, from, to, how) (last_over_time({__name__="%(m)s", from=~"${domain:regex}"}%(f)s)) or '
-         'max by (nodeid, from, to, how) (last_over_time({__name__="%(m)s", to=~"${domain:regex}"}%(f)s)))'
+DH_SW = ('(max by (nodeid, from, to, how, via) (last_over_time({__name__="%(m)s", from=~"${domain:regex}"}%(f)s)) or '
+         'max by (nodeid, from, to, how, via) (last_over_time({__name__="%(m)s", to=~"${domain:regex}"}%(f)s)))'
          % {'m': DH_M, 'f': DH_FENSTER})
 DH_A = 'topk by (nodeid) (1, %s)' % DH_SW
 # Erster Zeitpunkt, zu dem die Karte den Wechsel kennt. 90 Tage zurueck,
@@ -953,8 +953,8 @@ DH_ABFRAGEN = [
     ('A', DH_ZUERST),
     ('B', '(max by (nodeid) (%s and on (nodeid, from, to, how) %s) or (%s unless on (nodeid) %s)) * 1000'
           % (DH_TF, DH_A, DH_L, DH_A)),
-    ('C', 'max by (nodeid) ((%s >= bool %d) * (%s <= bool on (nodeid, from, to, how) (%s + 3600)))'
-          % (DH_A, DH_UHR_AB, DH_A, DH_TF)),
+    ('C', 'max by (nodeid) ((%s >= bool %d) * on (nodeid, from, to, how) (%s <= bool on (nodeid, from, to, how) '
+          '(%s + 3600)))' % (DH_A, DH_UHR_AB, DH_A, DH_TF)),
     ('D', 'max by (nodeid) (tlast_over_time(node_time.up%s)) * 1000 and on (nodeid) %s' % (DH_FENSTER, DH_ALLE)),
     ('E', '(max by (nodeid) ((time() - tlast_over_time(node_time.up%s)) < bool 900)) and on (nodeid) %s'
           % (DH_FENSTER, DH_ALLE)),
@@ -962,14 +962,22 @@ DH_ABFRAGEN = [
                    'and on (nodeid) %s)' % (DH_FENSTER, DH_ALLE))),
     ('G', 'max by (nodeid, ziel, weg) (last_over_time(nf_locator_ziel{ziel=~"${domain:regex}"}%s)) * 1000'
           % DH_FENSTER),
+    # Was der Knoten selbst meldet (nodeinfo.software.nodeplacer, yanic-Fork
+    # 8544a92): Ziel und Zeitpunkt des zuletzt gelesenen Manifests, Versuche.
+    # Steht er noch in 25_hvb und hat Versuche, steckt er im Wechsel fest.
+    ('H', 'max by (nodeid, target) (last_over_time(nf_nodeplacer_last_manifest_date%s)) * 1000 '
+          'and on (nodeid) %s' % (DH_FENSTER, DH_ALLE)),
+    ('I', 'max by (nodeid) (last_over_time(nf_nodeplacer_attempts%s)) and on (nodeid) %s'
+          % (DH_FENSTER, DH_ALLE)),
 ]
-DH_SPALTEN = {'kurz': 'Knoten', 'from': 'von', 'to': 'nach', 'how': 'wodurch',
-              'ziel': 'Ortung: Ziel', 'weg': 'Ortung: Weg', 'Value #B': 'gesehen',
+DH_SPALTEN = {'kurz': 'Knoten', 'from': 'von', 'to': 'nach', 'how': 'wodurch', 'via': 'über',
+              'ziel': 'Ortung: Ziel', 'weg': 'Ortung: Weg', 'target': 'Manifest: Ziel',
+              'Value #H': 'Manifest gelesen', 'Value #I': 'Manifest: Versuche', 'Value #B': 'gesehen',
               'Value #E': 'online', 'Value #D': 'zuletzt gesehen', 'domain': 'jetzt in Domain',
               'Value #A': 'Knotenzeit', 'Value #C': 'Uhr gestellt', 'Value #G': 'Ortung: Meldung',
               'hostname': 'voller Name', 'nodeid': 'node_id'}
-DH_BREITE = {'Knoten': 170, 'von': 80, 'nach': 85, 'wodurch': 215, 'Ortung: Ziel': 95,
-             'Ortung: Weg': 165, 'gesehen': 150, 'online': 60, 'zuletzt gesehen': 150,
+DH_BREITE = {'Knoten': 170, 'von': 80, 'nach': 85, 'wodurch': 215, 'über': 110, 'Ortung: Ziel': 95,
+             'Ortung: Weg': 165, 'Manifest: Ziel': 110, 'Manifest gelesen': 150, 'Manifest: Versuche': 130, 'gesehen': 150, 'online': 60, 'zuletzt gesehen': 150,
              'jetzt in Domain': 110, 'Knotenzeit': 150, 'Uhr gestellt': 95, 'Ortung: Meldung': 150}
 DH_WODURCH = {
     'follow-R1': 'follow R1 (Kabel)', 'follow-R2': 'follow R2 (fremde Gateways)',
@@ -983,6 +991,11 @@ DH_LEGENDE = """**Wodurch**
 - **lan_switch:** Ein Knoten aus 25_hvb hängt am Kabel eines anderen und übernimmt sofort dessen Domain.
 - **nodeplacer (Mapserver):** Die Entscheidung des Ortungsdienstes auf dem Kartenserver, nur für Knoten aus 25_hvb (andere verschiebt er nie). Der Weg steht unter Ortung: Mesh in Reichweite, Koordinaten, WLAN-Ortung, schwaches Mesh (E14) oder von Hand.
 - **noch nicht gewechselt:** Der Ortungsdienst hat ein Ziel ins Manifest gestellt, der Knoten hat seitdem nicht aus der neuen Domain gemeldet (offline, oder er hat das Manifest noch nicht abgeholt).
+- **über:** die Schnittstelle, über die der Wechsel kam (ab domainhelper 0.17): br-wan, br-mesh_other, eth… = Kabel, mesh0/mesh1 = WLAN. Leer bei nodeplacer und älterer Firmware.
+
+**Manifest** (was der Knoten selbst meldet)
+
+- **Manifest: Ziel / gelesen / Versuche:** Ziel und Zeitpunkt des zuletzt gelesenen nodeplacer-Manifests und die Zahl der Versuche (höchstens 3 in 7 Tagen). Steht ein Knoten noch in 25_hvb und hat ein Ziel mit Versuchen, **steckt er im Wechsel fest**. Nach dem Wechsel und Neustart meldet er das nicht mehr, es bleibt der letzte Stand.
 
 **Zeiten**
 
@@ -1006,7 +1019,9 @@ DH_LEGENDE = """**Wodurch**
 BR_M = 'nf_domainhelper_bridge_age'
 BR_K = 'nodeid, peer_domain, peer_node, where'
 BR_L = BR_K + ', hostname, domain, state, note'
-BR_ECHT = 'note!~"ohne_vpn|gegenseite_ohne_uplink|neu"'
+# Ab domainhelper 0.17 melden die Knoten own_vpn/peer_uplink; ist einer davon
+# false, ist die Bruecke nicht echt, auch bei locate und abgeschaltet.
+BR_ECHT = 'note!~"ohne_vpn|gegenseite_ohne_uplink|neu", own_vpn!="false", peer_uplink!="false"'
 
 
 def br_roll(fn):
@@ -1048,7 +1063,9 @@ BR_LEGENDE = """**Domain-Brücke** (Domain-Kurzschluss): Am Kabel hängt ein Kno
 
 - **eigene Domain am LAN:** ohne Port-Isolation (swconfig) hängen am selben LAN auch Knoten der eigenen Domain.
 - **keine Schnittstelle:** weder Bridge noch gluon_wired-Interface zum Port, Trennen technisch nicht möglich.
-- **Domain mit Ortung** (25_hvb, lan_switch schaltet um) und **Trennen abgeschaltet** (uci): Hier prüft der Knoten die Uplinks nicht, die Brücke ist also nur potentiell echt.
+- **Domain mit Ortung** (25_hvb, lan_switch schaltet um) und **Trennen abgeschaltet** (uci): Mit Firmware vor domainhelper 0.17 prüft der Knoten hier die Uplinks nicht, die Brücke ist also nur potentiell echt. Ab 0.17 meldet er beide Uplinks, nicht echte fallen dann heraus.
+
+**Fremde Gateways an Supernodes** (Tabelle darunter): dieselbe Frage von der anderen Seite. Sieht eine Supernode-Instanz Gateways einer anderen Domain, gibt es irgendwo eine Brücke, auch hinter Knoten ohne domainhelper (alte Firmware, Offloader, fremde Switches).
 
 **getrennt in 30 Tagen:** ob es im Zeitraum mindestens einmal einen cut gab. **jetzt aktiv:** die Brücke wird gerade gemeldet.
 """
@@ -1097,7 +1114,7 @@ def tabelle(nr, titel, ausdruck, x, y, w=24, h=8, beschreibung='', spalten=None,
 def umzuege(nr, x, y, w, h):
     """Wohin sind Knoten umgezogen? Mehrere Abfragen, je eine Zeile je node_id,
     zusammengefuehrt ueber das Feld nodeid."""
-    zeiten = ['Knotenzeit', 'gesehen', 'zuletzt gesehen', 'Ortung: Meldung']
+    zeiten = ['Knotenzeit', 'gesehen', 'zuletzt gesehen', 'Ortung: Meldung', 'Manifest gelesen']
     janein = [{'type': 'value', 'options': {'0': {'text': 'nein', 'color': 'orange'},
                                             '1': {'text': 'ja', 'color': 'green'}}}]
     ueber = [{'matcher': {'id': 'byName', 'options': n},
@@ -1176,6 +1193,65 @@ def bruecken(nr, x, y, w, h):
         'options': {'showHeader': True},
         'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True},
                                      'noValue': 'keine echte Domain-Brücke im Zeitraum'},
+                        'overrides': ueber},
+    }
+
+
+# Fremde Gateways an den Supernodes (statistics.neanderfunk.foreign_gateways,
+# sn-ansible 31f285d, yanic-Fork b75f79f): je Instanz und fremder Domain
+# (Domainnummer), mit Verlauf. Gleiche Labels in allen Abfragen, merge.
+FG_L = 'nodeid, hostname, domain, peer_domain'
+FG_SEL = '{__name__="nf_foreign_gateways_count", domain=~"${domain:regex}"}%s' % DH_FENSTER
+FG_ABFRAGEN = [
+    ('A', 'max by (%s) (tfirst_over_time(%s)) * 1000' % (FG_L, FG_SEL)),
+    ('B', 'max by (%s) (tlast_over_time(%s)) * 1000' % (FG_L, FG_SEL)),
+    ('C', 'max by (%s) (max_over_time(%s))' % (FG_L, FG_SEL)),
+    ('D', 'max by (%s) ((time() - tlast_over_time(%s)) < bool 900)' % (FG_L, FG_SEL)),
+]
+FG_SPALTEN = {'hostname': 'Supernode-Instanz', 'domain': 'Domain', 'peer_domain': 'fremde Domain (Nr.)',
+              'Value #C': 'Gateways höchstens', 'Value #A': 'zuerst gesehen', 'Value #B': 'zuletzt gesehen',
+              'Value #D': 'jetzt', 'nodeid': 'node_id'}
+
+# Knoten online mit falscher Uhr (adorfer 18.12.2026: erst ab 5 min, nicht
+# schon bei Sekunden Drift). time.offset aus statistics.time, yanic-Fork 3b1db7b.
+UHR_GRENZE = 300
+UHR_L = 'nodeid, hostname, domain, site, model, firmware_release'
+UHR_SEL = jetzt('node_time.offset', AUSWAHL)
+UHR_ABFRAGEN = [
+    ('A', 'max by (%s) (%s > %d or %s < -%d)' % (UHR_L, UHR_SEL, UHR_GRENZE, UHR_SEL, UHR_GRENZE)),
+    ('B', 'max by (%s) ((time() + %s) * 1000 and (%s > %d or %s < -%d))'
+          % (UHR_L, UHR_SEL, UHR_SEL, UHR_GRENZE, UHR_SEL, UHR_GRENZE)),
+]
+UHR_SPALTEN = {'kurz': 'Knoten', 'domain': 'Domain', 'site': 'Site', 'model': 'Modell',
+               'firmware_release': 'Firmware', 'Value #A': 'Abweichung', 'Value #B': 'Uhr des Knotens',
+               'hostname': 'voller Name', 'nodeid': 'node_id'}
+
+
+def merge_tabelle(nr, titel, abfragen, spalten, x, y, w, h, beschreibung, leer, zeiten=(),
+                  einheiten=None, janein=(), sortieren=None, kurz=False):
+    """Tabelle aus mehreren Abfragen mit gleichen Labels, per merge."""
+    ueber = [{'matcher': {'id': 'byName', 'options': n},
+              'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]} for n in zeiten]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'unit', 'value': e}]} for n, e in (einheiten or {}).items()]
+    ueber += [{'matcher': {'id': 'byName', 'options': n},
+               'properties': [{'id': 'mappings', 'value': [{'type': 'value', 'options': {
+                   '0': {'text': 'nein', 'color': 'text'}, '1': {'text': 'ja', 'color': 'orange'}}}]},
+                   {'id': 'custom.cellOptions', 'value': {'type': 'color-text'}}]} for n in janein]
+    return {
+        'id': nr, 'title': titel, 'type': 'table', 'datasource': QUELLE, 'description': beschreibung,
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y},
+        'targets': [dict(ziel(kurzname(a) if kurz else a, '', r), instant=True, range=False, format='table')
+                    for r, a in abfragen],
+        'transformations': [
+            {'id': 'merge', 'options': {}},
+            {'id': 'filterFieldsByName', 'options': {'include': {'names': list(spalten)}}},
+            {'id': 'organize', 'options': {'indexByName': {k: i for i, k in enumerate(spalten)},
+                                           'renameByName': spalten}},
+        ] + ([{'id': 'sortBy', 'options': {'fields': {}, 'sort': [{'field': sortieren, 'desc': True}]}}]
+             if sortieren else []),
+        'options': {'showHeader': True},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True}, 'noValue': leer},
                         'overrides': ueber},
     }
 
@@ -1425,7 +1501,14 @@ COMMUNITY_PANELS = [
     legende(19, 'Erklärung zu „Wohin sind Knoten umgezogen?“', DH_LEGENDE, 17, 91, 7, 14),
     bruecken(20, 0, 105, 17, 13),
     legende(21, 'Erklärung zu „Echte Domain-Brücken am Kabel“', BR_LEGENDE, 17, 105, 7, 13),
-    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 118, h=8,
+    merge_tabelle(22, 'Fremde Gateways an Supernodes (30 Tage)', FG_ABFRAGEN, FG_SPALTEN, 0, 118, 24, 6,
+                  'Supernode-Instanzen, die in ihrem batman Gateways einer anderen Domain sehen '
+                  '(statistics.neanderfunk.foreign_gateways). Das ist eine echte Domain-Brücke, '
+                  'wo auch immer sie steckt. Leer heißt: keine, oder die Supernodes melden es '
+                  'noch nicht.',
+                  'keine fremden Gateways im Zeitraum', zeiten=('zuerst gesehen', 'zuletzt gesehen'),
+                  janein=('jetzt',), sortieren='zuletzt gesehen'),
+    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 124, h=8,
             beschreibung='Was neanderfunk-domainhelper gerade tut, im Normalfall leer. '
                          'Brücke: fremde Domain am Kabel, Zustand bridge (bleibt, Grund in '
                          'Hinweis) oder cut (getrennt), Nachbar mit Domain und node_id. '
@@ -1439,7 +1522,7 @@ COMMUNITY_PANELS = [
                      'Value': 'Alter', 'hostname': 'voller Name', 'nodeid': 'node_id'},
             einheit_wert='s'),
 
-    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 126, h=10,
+    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 132, h=10,
                   beschreibung='Verteilter DHCP, nur Domains mit Knoten, die das Paket '
                                'neanderfunk-ddhcpd haben. Daemon aus: Knoten, deren ddhcpd '
                                'nicht antwortet. Blöcke frei: Median über die Knoten der '
@@ -1452,7 +1535,7 @@ COMMUNITY_PANELS = [
         ziel(IPV4_ROUTER, 'vom Router vergeben', 'A'),
         ziel(IPV4_ALLE + ' - ' + IPV4_ROUTER, 'von den Supernodes vergeben', 'B'),
         ziel('100 * ' + IPV4_ROUTER + ' / ' + IPV4_ALLE, 'Anteil vom Router', 'C'),
-    ], 0, 136, w=24, h=9, min_=0, stapeln=True,
+    ], 0, 142, w=24, h=9, min_=0, stapeln=True,
         abweichend=[flaeche('vom Router vergeben', 'green'),
                     flaeche('von den Supernodes vergeben', 'blue'),
                     anteil_rechts('Anteil vom Router', 'orange')],
@@ -1461,6 +1544,14 @@ COMMUNITY_PANELS = [
                      'DHCP. Von den Supernodes vergeben: Adresse vom zentralen DHCP, '
                      'meist von früher; ein Gerät behält sie, solange es sie verlängert. '
                      'Anteil vom Router auf der Achse rechts.'),
+    merge_tabelle(23, 'Knoten online mit falscher Uhrzeit (über 5 min)', UHR_ABFRAGEN, UHR_SPALTEN,
+                  0, 151, 24, 7,
+                  'Knoten, die gerade antworten und deren Uhr mehr als 5 Minuten falsch geht '
+                  '(statistics.time gegen die Uhr des Kartenservers). Kleine Abweichungen bis 10 s '
+                  'kommen von der verzögerten Antwort und sind normal. Meist fehlt NTP: kein '
+                  'Gateway, oder der Knoten erreicht den Zeitserver nicht.',
+                  'keine Uhr über 5 min daneben', zeiten=('Uhr des Knotens',),
+                  einheiten={'Abweichung': 's'}, kurz=True),
 ]
 
 

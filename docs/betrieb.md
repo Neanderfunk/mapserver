@@ -1378,6 +1378,21 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   weil der Knoten dort die Uplinks nicht prüft. Stand 18.12.2026: keine
   einzige im Zeitraum. Achtung bei PromQL: `a * on (x) b` behält nur die
   Labels aus `on`; wer die übrigen braucht, schreibt `group_left ()`.
+- Ab 18.12.2026 mittags (yanic-Fork bis b75f79f):
+  - Umzugstabelle: Spalte „über“ (`last_switch.via`, domainhelper 0.17,
+    Kabel oder WLAN) und „Manifest: Ziel / gelesen / Versuche“ aus
+    `nodeinfo.software.nodeplacer` (`nf_nodeplacer_*`). Ein Knoten in 25_hvb
+    mit Ziel und Versuchen steckt im Wechsel fest.
+  - Brücken: ab domainhelper 0.17 entscheiden `own_vpn`/`peer_uplink`, ob eine
+    Brücke echt ist, auch bei `locate` und `abgeschaltet`.
+  - „Fremde Gateways an Supernodes (30 Tage)“ aus
+    `statistics.neanderfunk.foreign_gateways` der Supernode-Instanzen
+    (`nf_foreign_gateways_count`, Tag `peer_domain` = Domainnummer;
+    `nf_foreign_gateways_sum_count` 0 bei `{}`, fehlt bei gescheiterter
+    Abfrage). Belegt echte Brücken auch hinter Knoten ohne domainhelper.
+  - „Knoten online mit falscher Uhrzeit (über 5 min)“: `node_time.offset`
+    aus `statistics.time` (Knotenuhr minus Empfang). Bis 10 s sind normal
+    (verzögerte respondd-Antwort), adorfer: erst ab 5 min interessant.
 - Alle Tabellen im Community-Dashboard haben Spaltenfilter.
   Multidomain-Firmware (ab RC 26112621sta) meldet als `site` nur `ffnef`,
   die Domain steht im Label `domain`. Seit 27.11.2026 zählen diese Knoten in

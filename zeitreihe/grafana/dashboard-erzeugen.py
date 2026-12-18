@@ -1497,18 +1497,20 @@ COMMUNITY_PANELS = [
         ziel(verteilung('model', UNIFI), '{{model}}', 'A'),
     ], 12, 64, min_=0, stapeln=True, sortieren=True),
 
-    umzuege(15, 0, 91, 17, 14),
-    legende(19, 'Erklärung zu „Wohin sind Knoten umgezogen?“', DH_LEGENDE, 17, 91, 7, 14),
-    bruecken(20, 0, 105, 17, 13),
-    legende(21, 'Erklärung zu „Echte Domain-Brücken am Kabel“', BR_LEGENDE, 17, 105, 7, 13),
-    merge_tabelle(22, 'Fremde Gateways an Supernodes (30 Tage)', FG_ABFRAGEN, FG_SPALTEN, 0, 118, 24, 6,
+    # Reihenfolge (adorfer 18.12.2026): nach 'Verkehr nach Supernode' erst DHCP
+    # (ddhcpd, IPv4-Herkunft), dann falsche Uhrzeit, dann Umzuege und Bruecken.
+    umzuege(15, 0, 117, 17, 14),
+    legende(19, 'Erklärung zu „Wohin sind Knoten umgezogen?“', DH_LEGENDE, 17, 117, 7, 14),
+    bruecken(20, 0, 131, 17, 13),
+    legende(21, 'Erklärung zu „Echte Domain-Brücken am Kabel“', BR_LEGENDE, 17, 131, 7, 13),
+    merge_tabelle(22, 'Fremde Gateways an Supernodes (30 Tage)', FG_ABFRAGEN, FG_SPALTEN, 0, 144, 24, 6,
                   'Supernode-Instanzen, die in ihrem batman Gateways einer anderen Domain sehen '
                   '(statistics.neanderfunk.foreign_gateways). Das ist eine echte Domain-Brücke, '
                   'wo auch immer sie steckt. Leer heißt: keine, oder die Supernodes melden es '
                   'noch nicht.',
                   'keine fremden Gateways im Zeitraum', zeiten=('zuerst gesehen', 'zuletzt gesehen'),
                   janein=('jetzt',), sortieren='zuletzt gesehen'),
-    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 124, h=8,
+    tabelle(16, 'Domainhelper gerade aktiv', DH_AKTIV, 0, 150, h=8,
             beschreibung='Was neanderfunk-domainhelper gerade tut, im Normalfall leer. '
                          'Brücke: fremde Domain am Kabel, Zustand bridge (bleibt, Grund in '
                          'Hinweis) oder cut (getrennt), Nachbar mit Domain und node_id. '
@@ -1522,7 +1524,7 @@ COMMUNITY_PANELS = [
                      'Value': 'Alter', 'hostname': 'voller Name', 'nodeid': 'node_id'},
             einheit_wert='s'),
 
-    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 132, h=10,
+    domaintabelle(17, 'ddhcpd je Domain', DD_TABELLE, 0, 91, h=10,
                   beschreibung='Verteilter DHCP, nur Domains mit Knoten, die das Paket '
                                'neanderfunk-ddhcpd haben. Daemon aus: Knoten, deren ddhcpd '
                                'nicht antwortet. Blöcke frei: Median über die Knoten der '
@@ -1535,7 +1537,7 @@ COMMUNITY_PANELS = [
         ziel(IPV4_ROUTER, 'vom Router vergeben', 'A'),
         ziel(IPV4_ALLE + ' - ' + IPV4_ROUTER, 'von den Supernodes vergeben', 'B'),
         ziel('100 * ' + IPV4_ROUTER + ' / ' + IPV4_ALLE, 'Anteil vom Router', 'C'),
-    ], 0, 142, w=24, h=9, min_=0, stapeln=True,
+    ], 0, 101, w=24, h=9, min_=0, stapeln=True,
         abweichend=[flaeche('vom Router vergeben', 'green'),
                     flaeche('von den Supernodes vergeben', 'blue'),
                     anteil_rechts('Anteil vom Router', 'orange')],
@@ -1545,7 +1547,7 @@ COMMUNITY_PANELS = [
                      'meist von früher; ein Gerät behält sie, solange es sie verlängert. '
                      'Anteil vom Router auf der Achse rechts.'),
     merge_tabelle(23, 'Knoten online mit falscher Uhrzeit (über 5 min)', UHR_ABFRAGEN, UHR_SPALTEN,
-                  0, 151, 24, 7,
+                  0, 110, 24, 7,
                   'Knoten, die gerade antworten und deren Uhr mehr als 5 Minuten falsch geht '
                   '(statistics.time gegen die Uhr des Kartenservers). Kleine Abweichungen bis 10 s '
                   'kommen von der verzögerten Antwort und sind normal. Meist fehlt NTP: kein '

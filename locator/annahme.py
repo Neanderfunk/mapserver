@@ -14,13 +14,21 @@ Hinter nginx (web/nginx-locator.conf), nur an der Loopback-Adresse.
 Seit 20.12.2026 nur Meldungen vom Knoten selbst aus dem Mesh von 25_hvb
 (ortung.absender_pruefen): nginx reicht den Absender in X-Locator-Absender
 durch, von twin2 aus X-Real-IP, sonst die eigene Gegenstelle. Andere
-Absender bekommen 403, nichts wird abgelegt.
+Absender bekommen 403, nichts wird abgelegt. Das Netz wird vor dem
+Zerlegen des JSON geprueft, die node_id danach.
+
+Mengengrenze (20.12.2026): je UTC-Tag hoechstens MAX_JE_KNOTEN Meldungen
+einer node_id und MAX_JE_TAG insgesamt, darueber 429. Ein Knoten meldet
+nach dem Start und dann taeglich, nach einem Fehlschlag nach 6 h wieder.
+Bei 64 KB je Meldung und 14 Tagen bleiben so hoechstens etwa 450 MB.
+nginx begrenzt vorher je Absenderadresse (nginx-locator.conf).
 """
 import datetime
 import json
 import os
 import secrets
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,18 +39,34 @@ ADRESSE = os.environ.get('LOCATOR_ADRESSE', '127.0.0.1')
 PORT = int(os.environ.get('LOCATOR_PORT', '8781'))
 INET6 = os.environ.get('LOCATOR_INET6', '/proc/net/if_inet6')
 ABSENDER = 'X-Locator-Absender'   # setzt nginx (nginx-locator.conf)
+MAX_JE_KNOTEN = int(os.environ.get('LOCATOR_MAX_JE_KNOTEN', '24'))
+MAX_JE_TAG = int(os.environ.get('LOCATOR_MAX_JE_TAG', '500'))
+SPERRE = threading.Lock()   # Zaehlen und Ablegen ohne Wettlauf
+
+
+class ZuViele(Exception):
+    pass
 
 
 def ablegen(meldung, absender, ua):
+    """Legt die Meldung ab; ZuViele, wenn die Tagesgrenze erreicht ist.
+    Erst fertig serialisieren, dann schreiben: keine halben Dateien."""
     jetzt = datetime.datetime.now(datetime.timezone.utc)
+    nid = meldung['node_id']
+    inhalt = json.dumps({'empfangen': jetzt.isoformat(timespec='seconds'),
+                         'absender': absender, 'user_agent': ua[:200],
+                         'meldung': ortung.sparsam(meldung)}, ensure_ascii=False, allow_nan=False)
     ordner = os.path.join(ABLAGE, jetzt.strftime('%Y-%m-%d'))
-    os.makedirs(ordner, mode=0o700, exist_ok=True)
-    name = '%s-%s-%s.json' % (jetzt.strftime('%H%M%S'), meldung['node_id'], secrets.token_hex(3))
-    inhalt = {'empfangen': jetzt.isoformat(timespec='seconds'),
-              'absender': absender, 'user_agent': ua, 'meldung': ortung.sparsam(meldung)}
-    fd = os.open(os.path.join(ordner, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        json.dump(inhalt, f, ensure_ascii=False)
+    with SPERRE:
+        os.makedirs(ordner, mode=0o700, exist_ok=True)
+        namen = os.listdir(ordner)
+        # Dateiname <HHMMSS>-<node_id>-<zufall>.json
+        if len(namen) >= MAX_JE_TAG or sum(n[7:19] == nid for n in namen) >= MAX_JE_KNOTEN:
+            raise ZuViele()
+        name = '%s-%s-%s.json' % (jetzt.strftime('%H%M%S'), nid, secrets.token_hex(3))
+        fd = os.open(os.path.join(ordner, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(inhalt)
 
 
 class Annahme(BaseHTTPRequestHandler):
@@ -66,19 +90,32 @@ class Annahme(BaseHTTPRequestHandler):
             return self.antwort(411, {'fehler': 'Content-Length fehlt'})
         if laenge > ortung.MAX_BYTES:
             return self.antwort(413, {'fehler': 'zu gross'})
-        try:
-            meldung = json.loads(self.rfile.read(laenge))
-            netze = ortung.pruefen(meldung)
-        except (ValueError, ortung.Ungueltig) as e:
-            return self.antwort(400, {'fehler': str(e)[:200]})
+        # immer ganz lesen: wer ungelesene Daten liegen laesst und schliesst,
+        # schickt ein RST, und nginx macht daraus 502
+        roh = self.rfile.read(laenge)
         absender = self.headers.get(ABSENDER, '')
         try:
-            ortung.absender_pruefen(absender, meldung['node_id'], ortung.bat_praefixe(INET6))
+            praefixe = ortung.bat_praefixe(INET6)
+            ortung.absender_pruefen(absender, None, praefixe)
         except ortung.Ungueltig as e:
             return self.antwort(403, {'fehler': str(e)})
         except OSError:
             return self.antwort(503, {'fehler': 'Praefixe nicht lesbar'})
-        ablegen(meldung, absender, self.headers.get('User-Agent', ''))
+        try:
+            meldung = ortung.laden(roh)
+            netze = ortung.pruefen(meldung)
+        except (ValueError, RecursionError) as e:   # Ungueltig ist ein ValueError
+            return self.antwort(400, {'fehler': str(e)[:200]})
+        try:
+            ortung.absender_pruefen(absender, meldung['node_id'], praefixe)
+        except ortung.Ungueltig as e:
+            return self.antwort(403, {'fehler': str(e)})
+        try:
+            ablegen(meldung, absender, self.headers.get('User-Agent', ''))
+        except ZuViele:
+            return self.antwort(429, {'fehler': 'zu viele Meldungen heute'})
+        except (ValueError, RecursionError):
+            return self.antwort(400, {'fehler': 'nicht ablegbar'})
         # 200, nicht 202: uclient-fetch und busybox-wget zaehlen nur 200 als
         # Erfolg (Packages-Session 20.11.2026)
         self.antwort(200, {'angenommen': True, 'netze': netze})

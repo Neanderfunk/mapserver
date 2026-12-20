@@ -9,13 +9,16 @@ anderen Domain schalten selbst um (adorfer 20.11.2026, Konzept 4.3/4.4);
 dafuer keine Auswertung, kein Manifest, E12 gilt nicht.
 """
 import ipaddress
+import json
 import math
 import re
 
 FORMAT_VERSION = 1
-NODE_ID = re.compile(r'^[0-9a-f]{12}$')
+# \Z statt $: $ liesse ein Zeilenende hinten zu
+NODE_ID = re.compile(r'^[0-9a-f]{12}\Z')
 MAX_NETZE = 200   # der Knoten schickt hoechstens 50; Puffer gegen Unsinn
 MAX_BYTES = 65536
+MAX_TEXT = 128    # Kurzangaben (Domain, Release, Mesh-ID, MAC, Interface)
 
 # Mesh-IDs, die nichts ueber den Standort sagen
 MESH_OHNE_AUSSAGE = {'hvb-mesh'}
@@ -25,34 +28,81 @@ class Ungueltig(ValueError):
     pass
 
 
+def _keine_konstante(name):
+    raise Ungueltig('%s ist keine Zahl' % name)
+
+
+def laden(text):
+    """json.loads ohne NaN und Infinity (die Python sonst annimmt)."""
+    return json.loads(text, parse_constant=_keine_konstante)
+
+
+def zahl(x):
+    """Endliche Zahl, kein true/false."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _text(x, laenge=MAX_TEXT):
+    return isinstance(x, str) and len(x) <= laenge
+
+
+def _felder(d, namen, wo, pruef=_text, was='Zeichenkette'):
+    """Optionale Felder von d: wenn da (und nicht null), dann passend."""
+    for k in namen:
+        if d.get(k) is not None and not pruef(d[k]):
+            raise Ungueltig('%s.%s: %s' % (wo, k, was))
+
+
 def pruefen(m):
     """Wirft Ungueltig, wenn die Meldung nicht zum Format passt. Gibt die
     Zahl der Netze zurueck. Unbekannte Felder sind erlaubt (spaetere
-    Versionen), fehlende optionale auch."""
+    Versionen), fehlende optionale auch. Was die Auswertung liest, muss den
+    Typ aus dem Format haben (20.12.2026): Eine Meldung mit mesh_id als
+    Liste oder exit_ip als Zahl kam sonst durch und brach danach jeden Lauf
+    von Auswertung und Manifest ab, bis sie nach 14 Tagen geloescht war.
+    Die Auswertung prueft die abgelegten Meldungen noch einmal so."""
     if not isinstance(m, dict):
         raise Ungueltig('kein JSON-Objekt')
     if m.get('v') != FORMAT_VERSION:
         raise Ungueltig('v muss %d sein' % FORMAT_VERSION)
     if not isinstance(m.get('node_id'), str) or not NODE_ID.match(m['node_id']):
         raise Ungueltig('node_id: 12 Hexziffern, klein')
+    _felder(m, ('domain', 'release'), 'meldung')
     wifi = m.get('wifi', [])
     if wifi == {}:  # jsonc: leeres Array als {}
         wifi = []
     if not isinstance(wifi, list) or len(wifi) > MAX_NETZE:
         raise Ungueltig('wifi: Liste mit hoechstens %d Eintraegen' % MAX_NETZE)
     for w in wifi:
-        if not isinstance(w, dict) or not isinstance(w.get('bssid'), str):
+        if not isinstance(w, dict) or not _text(w.get('bssid')):
             raise Ungueltig('wifi: Eintraege brauchen bssid')
-        if not isinstance(w.get('signal'), (int, float)):
+        if not zahl(w.get('signal')):
             raise Ungueltig('wifi: Eintraege brauchen signal')
+        _felder(w, ('mesh_id',), 'wifi')
+        _felder(w, ('ssid',), 'wifi', lambda x: isinstance(x, str))
+        _felder(w, ('freq',), 'wifi', zahl, 'Zahl')
     lm = m.get('lan_mesh', [])
     if not (lm == {} or isinstance(lm, list) and len(lm) <= MAX_NETZE):
         raise Ungueltig('lan_mesh: Liste (leer auch als {})')
     for n in lan_mesh(m):
         if not isinstance(n, dict):
             raise Ungueltig('lan_mesh: Eintraege muessen Objekte sein')
-    if 'lan_switch' in m and not isinstance(m['lan_switch'], str):
+        _felder(n, ('iface', 'mac', 'node_id', 'domain'), 'lan_mesh')
+    if 'lan_switch' in m and not _text(m['lan_switch']):
         raise Ungueltig('lan_switch: Domain als Zeichenkette')
+    ex = m.get('exit_ip')
+    if ex not in (None, []):   # [] wie {} bei jsonc
+        if not isinstance(ex, dict):
+            raise Ungueltig('exit_ip: Objekt')
+        _felder(ex, list(ex), 'exit_ip')
+    u = m.get('uplink')
+    if u is not None:
+        if not isinstance(u, dict):
+            raise Ungueltig('uplink: Objekt')
+        _felder(u, ('vpn',), 'uplink', lambda x: isinstance(x, bool), 'true oder false')
+        _felder(u, ('gw_via', 'gw_nexthop'), 'uplink')
+        _felder(u, ('mesh_macs',), 'uplink', lambda x: x == {} or isinstance(x, list) and len(x) <= MAX_NETZE
+                and all(_text(y) for y in x), 'Liste von MACs')
     return len(wifi)
 
 
@@ -102,7 +152,8 @@ def bat_praefixe(pfad='/proc/net/if_inet6', quelle=QUELL_BAT):
 
 def absender_pruefen(absender, node_id, praefixe):
     """Wirft Ungueltig, wenn die Meldung nicht vom Knoten selbst aus dem
-    Mesh von 25_hvb kommt. praefixe: Ergebnis von bat_praefixe."""
+    Mesh von 25_hvb kommt. praefixe: Ergebnis von bat_praefixe. node_id
+    None: nur das Netz pruefen (vor dem Lesen der Meldung)."""
     try:
         a = ipaddress.ip_address(absender or '')
     except ValueError:
@@ -114,7 +165,7 @@ def absender_pruefen(absender, node_id, praefixe):
     fuenfundzwanziger = a.packed[7] == QUELL_NUMMER and any(a in b for b in bloecke)
     if netz not in eigene and not fuenfundzwanziger:
         raise Ungueltig('Absender nicht aus dem Mesh von 25_hvb')
-    if a.packed[8:] != eui64(node_id):
+    if node_id is not None and a.packed[8:] != eui64(node_id):
         raise Ungueltig('Absender passt nicht zur node_id')
 
 
@@ -166,7 +217,6 @@ def zieldomain(partner, schwelle):
     kandidaten = [(d['staerkster'], dom) for dom, d in je_domain.items()
                   if d['staerkster'] >= schwelle or d['bssids'] >= 2]
     return max(kandidaten)[1] if kandidaten else None
-
 
 
 def _macs(liste):

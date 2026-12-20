@@ -58,15 +58,18 @@ def beacondb(netze):
         'Content-Type': 'application/json', 'User-Agent': USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
-            d = json.load(r)
+            d = ortung.laden(r.read(65536))
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
-    loc = d.get('location') or {}
-    if not ortung.ort_gueltig(loc.get('lat'), loc.get('lng')):
+    # Antwort wie eine Meldung behandeln (20.12.2026): eine Genauigkeit NaN
+    # haette jede Stufe verfehlt und den Knoten nach 21_dias geschickt
+    loc = d.get('location') if isinstance(d, dict) else None
+    if not isinstance(loc, dict) or not ortung.ort_gueltig(loc.get('lat'), loc.get('lng')):
         return None
-    return loc['lat'], loc['lng'], d.get('accuracy')
+    acc = d.get('accuracy')
+    return loc['lat'], loc['lng'], acc if ortung.zahl(acc) and acc >= 0 else None
 
 
 def braucht_ortung(m, meshids):

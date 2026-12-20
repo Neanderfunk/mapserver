@@ -1479,6 +1479,37 @@ an, den Anfang kann der Absender selbst setzen. Wer map6 direkt anspricht,
 behält seine echte Adresse. Meldungen bis 20.12.2026 tragen noch
 `x_forwarded_for` statt `absender`.
 
+### Wie viel und was
+
+Seit 20.12.2026 gelten Grenzen für die Menge. Ein Knoten meldet nach dem
+Start und dann täglich, nach einem Fehlschlag nach 6 h wieder.
+
+| Grenze | Wo | Darüber |
+| --- | --- | --- |
+| 1 Meldung je Minute je Absenderadresse, bis zu 5 auf einmal | nginx (`limit_req`) | 429 |
+| 24 Meldungen je node_id und UTC-Tag | `annahme.py` | 429 |
+| 500 Meldungen je UTC-Tag insgesamt | `annahme.py` | 429 |
+
+Bei 64 KB je Meldung und 14 Tagen bleiben so höchstens etwa 450 MB liegen.
+Der Knoten nimmt 429 wie jeden Fehlschlag und meldet nach 6 h wieder.
+
+Die Annahme prüft außerdem die Typen der Felder, die die Auswertung liest
+(`ortung.pruefen`): etwa `mesh_id` als Zeichenkette, `signal` als endliche
+Zahl, `exit_ip` und `uplink` als Objekte. JSON mit `NaN` oder `Infinity`
+wird abgelehnt (400). Vorher kam eine Meldung mit falschem Typ durch und
+brach danach jeden Lauf von Auswertung und Manifest ab, bis sie nach 14
+Tagen gelöscht war. Das Manifest wäre in der Zeit nach 3 Tagen verfallen.
+
+Die Auswertung verlässt sich darauf nicht allein:
+
+- Sie prüft jede abgelegte Meldung beim Lesen noch einmal. Was nicht passt,
+  wird übersprungen und mit Dateinamen im Journal genannt.
+- Scheitert ein Knoten trotzdem, fehlt nur er, nicht der ganze Lauf.
+- Steuerzeichen aus den Meldungen gibt `locator-auswertung` als `?` aus.
+  `--json` ist reines ASCII.
+- Die Antwort von beaconDB wird genauso behandelt. Eine Genauigkeit `NaN`
+  hätte sonst jede Stufe verfehlt und den Knoten nach 21_dias geschickt.
+
 ### Reihenfolge der Wege
 
 | Stufe | Weg | greift, wenn |

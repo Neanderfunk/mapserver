@@ -589,3 +589,177 @@ def test_manifest_reihen():
     assert 'weg="schwaches Mesh (E14)"' in z[3]
     assert 'weg="von Hand"' in z[4] and z[4].endswith(' %d %d' % (int(jetzt.timestamp()), ms))
     assert manifest.reihen([], aus, {}, jetzt) == ''
+
+
+# --- Absturzschutz und Mengengrenze (20.12.2026) ----------------------------
+
+def adresse(nid):
+    """SLAAC-Adresse eines Knotens im 25_hvb-Praefix aus INET6."""
+    import ipaddress
+    return str(ipaddress.IPv6Address(bytes.fromhex('20010db82f000719') + ortung.eui64(nid)))
+
+
+def test_adresse_wie_gut():
+    assert adresse('0123456789ab') == GUT
+
+
+VOLL = {'v': 1, 'node_id': '0123456789ab', 'domain': '25_hvb', 'release': '26111912bro', 'uptime': 12345,
+        'scan': [{'iface': 'mesh0', 'ok': True, 'count': 17}],
+        'wifi': [{'bssid': 'aa:bb:cc:dd:ee:ff', 'ssid': 'Freifunk', 'mesh_id': '', 'signal': -61,
+                  'freq': 2437, 'age_ms': 320}],
+        'uplink': {'vpn': True, 'gw_via': 'mesh-vpn', 'gw_nexthop': '02:ca:ff:ee:21:00',
+                   'mesh_macs': ['12:3d:87:ce:a7:bb'], 'neighbours': {'vpn': 1, 'wifi': 3, 'lan': 0}},
+        'lan_mesh': [{'iface': 'br-mesh_other', 'mac': 'ce:30:aa:de:09:54', 'node_id': '0123456789cd',
+                      'domain': '01_vel'}],
+        'lan_switch': '01_vel', 'coordinates': {'lat': 51.0, 'lon': 7.0}, 'exit_ip': {'ipv4': '192.0.2.10'}}
+
+
+@pytest.mark.parametrize('m', [
+    VOLL, ortung.sparsam(VOLL), meldung(exit_ip={}), meldung(exit_ip=[]),
+    meldung(uplink={'vpn': False, 'mesh_macs': {}}), meldung(wifi=[w('a0:00:00:00:00:01', None)]),
+    meldung(coordinates={'lat': 'x'}),   # Klaerungsfall, kein Absturz
+])
+def test_pruefen_gut_mit_feldern(m):
+    ortung.pruefen(m)
+
+
+@pytest.mark.parametrize('m', [
+    meldung(node_id='0123456789ab\n'),
+    meldung(wifi=[w('a', ['a'])]), meldung(wifi=[w('a', 'x' * 200)]),
+    meldung(wifi=[w('a', signal=float('inf'))]), meldung(wifi=[w('a', signal=float('nan'))]),
+    meldung(wifi=[w('a', signal=True)]), meldung(wifi=[dict(w('a'), freq='x')]),
+    meldung(wifi=[dict(w('a'), ssid=['x'])]), meldung(wifi=[w(['a'])]),
+    meldung(domain=['25_hvb']), meldung(release=5), meldung(lan_switch='x' * 200),
+    meldung(exit_ip=5), meldung(exit_ip='192.0.2.10'), meldung(exit_ip={'ipv4': 5}),
+    meldung(uplink='x'), meldung(uplink={'vpn': 'false'}), meldung(uplink={'vpn': True, 'mesh_macs': 'x'}),
+    meldung(uplink={'vpn': True, 'mesh_macs': [5]}), meldung(uplink={'vpn': True, 'gw_nexthop': 5}),
+    meldung(lan_mesh=[{'iface': 5}]), meldung(lan_mesh=[{'domain': ['01_vel']}]),
+])
+def test_pruefen_falsche_typen(m):
+    with pytest.raises(ortung.Ungueltig):
+        ortung.pruefen(m)
+
+
+@pytest.mark.parametrize('roh', ['NaN', 'Infinity', '-Infinity', '{"a": [NaN]}'])
+def test_laden_ohne_nan(roh):
+    with pytest.raises(ortung.Ungueltig):
+        ortung.laden(roh)
+
+
+def eintrag(m, empfangen='2026-12-20T10:00:00+00:00'):
+    return json.dumps({'empfangen': empfangen, 'absender': GUT, 'user_agent': 'x', 'meldung': m})
+
+
+def test_lesen_ueberspringt_kaputte_ablage(tmp_path, capsys):
+    import auswertung
+    d = tmp_path / '2026-12-20'
+    d.mkdir()
+    (d / '100000-0123456789ab-000001.json').write_text(eintrag(meldung(uplink=_vpn())))
+    (d / '100001-0123456789ab-000002.json').write_text('{kaputt')
+    (d / '100002-0123456789ab-000003.json').write_text(eintrag(meldung(wifi=[w('a', ['a'])]),
+                                                               '2026-12-20T10:00:02+00:00'))
+    (d / '100003-0123456789ab-000004.json').write_text(eintrag(meldung(), 'gestern'))
+    (d / '100004-0123456789ab-000005.json').write_text(
+        eintrag(meldung(), '2026-12-20T10:00:04+00:00').replace('"v": 1', '"v": 1, "x": NaN'))
+    (d / '100005-0123456789ab-000006.json').write_text('[]')
+    k = auswertung.lesen(str(tmp_path))
+    assert list(k) == ['0123456789ab'] and k['0123456789ab']['meldungen'] == 1
+    assert k['0123456789ab']['letzte']['datei'] == '100000-0123456789ab-000001.json'
+    assert capsys.readouterr().err.count('uebersprungen') == 5
+    # und das Manifest kommt durch
+    aus = auswertung.auswerten(k, MESHIDS, FL, None)
+    assert [a['node_id'] for a in aus] == ['0123456789ab']
+
+
+def test_auswerten_ein_knoten_haelt_die_anderen_nicht_auf(monkeypatch, capsys):
+    import auswertung
+    echt = ortung.darf_gehen
+
+    def darf(m, andere):
+        if m['node_id'] == 'bbbbbbbbbbbb':
+            raise TypeError('kaputt')
+        return echt(m, andere)
+    monkeypatch.setattr(ortung, 'darf_gehen', darf)
+    k = dict(_k('aaaaaaaaaaaa', meldung(node_id='aaaaaaaaaaaa', uplink=_vpn())),
+             **_k('bbbbbbbbbbbb', meldung(node_id='bbbbbbbbbbbb', uplink=_vpn())))
+    aus = auswertung.auswerten(k, MESHIDS)
+    assert [a['node_id'] for a in aus] == ['aaaaaaaaaaaa']
+    assert 'bbbbbbbbbbbb nicht auswertbar (TypeError)' in capsys.readouterr().err
+
+
+def test_text_ohne_steuerzeichen(capsys):
+    import auswertung
+    m = meldung(release='\x1b]0;x\x07', wifi=[w('a0:00:00:00:00:01', '\x1b[2Jvel', -50)],
+                lan_mesh=[{'iface': '\x9b31m', 'mac': '02:00:00:00:00:01'}], uplink=dict(_vpn(), gw_via='\x1bc'))
+    ortung.pruefen(m)
+    auswertung.text(auswertung.auswerten(_k('0123456789ab', m), MESHIDS))
+    t = capsys.readouterr().out
+    assert not any(c in t for c in '\x1b\x07\x9b') and '?[2Jvel' in t
+
+
+def test_annahme_aussen_vor_dem_zerlegen(server):
+    url, ablage = server
+    assert post(url + '/hvb/locate', b'{kaputt', absender='192.0.2.10')[0] == 403
+    assert post(url + '/hvb/locate', b'{kaputt')[0] == 400
+
+
+def test_annahme_ohne_nan(server):
+    url, ablage = server
+    daten = json.dumps(meldung(wifi=[w('a0:00:00:00:00:01')])).replace('-60', 'NaN').encode()
+    assert post(url + '/hvb/locate', daten)[0] == 400
+    assert not list(ablage.glob('*/*.json'))
+
+
+def test_annahme_tagesgrenze_je_knoten(server, monkeypatch):
+    import annahme
+    monkeypatch.setattr(annahme, 'MAX_JE_KNOTEN', 2)
+    url, ablage = server
+    daten = json.dumps(meldung()).encode()
+    assert [post(url + '/hvb/locate', daten)[0] for _ in range(3)] == [200, 200, 429]
+    andere = json.dumps(meldung(node_id='0123456789cd')).encode()
+    assert post(url + '/hvb/locate', andere, absender=adresse('0123456789cd'))[0] == 200
+    assert len(list(ablage.glob('*/*.json'))) == 3
+
+
+def test_annahme_tagesgrenze_gesamt(server, monkeypatch):
+    import annahme
+    monkeypatch.setattr(annahme, 'MAX_JE_TAG', 2)
+    url, ablage = server
+    st = [post(url + '/hvb/locate', json.dumps(meldung(node_id=n)).encode(), absender=adresse(n))
+          for n in ('0123456789a1', '0123456789a2', '0123456789a3')]
+    assert [s[0] for s in st] == [200, 200, 429] and st[2][1] == {'fehler': 'zu viele Meldungen heute'}
+    assert len(list(ablage.glob('*/*.json'))) == 2
+
+
+class _Antwort:
+    def __init__(self, roh):
+        self.roh = roh
+
+    def read(self, n=-1):
+        return self.roh.encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.mark.parametrize('roh,ergebnis', [
+    ('{"location": {"lat": 51.2, "lng": 6.9}, "accuracy": 120}', (51.2, 6.9, 120)),
+    ('{"location": {"lat": 51.2, "lng": 6.9}, "accuracy": -1}', (51.2, 6.9, None)),
+    ('{"location": {"lat": 51.2, "lng": 6.9}, "accuracy": "x"}', (51.2, 6.9, None)),
+    ('[]', None), ('{"location": [51.2, 6.9]}', None), ('{"location": {"lat": "x", "lng": 6.9}}', None),
+])
+def test_beacondb_antwort_wie_eine_meldung(monkeypatch, roh, ergebnis):
+    import orten
+    monkeypatch.setattr(orten.urllib.request, 'urlopen', lambda req, timeout: _Antwort(roh))
+    assert orten.beacondb([]) == ergebnis
+
+
+def test_beacondb_nan_ist_kein_ergebnis(monkeypatch):
+    import orten
+    monkeypatch.setattr(orten.urllib.request, 'urlopen',
+                        lambda req, timeout: _Antwort('{"location": {"lat": 51.2, "lng": 6.9}, "accuracy": NaN}'))
+    with pytest.raises(ValueError):   # wie kaputtes JSON: naechster Lauf
+        orten.beacondb([])

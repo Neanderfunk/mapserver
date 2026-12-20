@@ -106,6 +106,13 @@ def test_seite_zeigt_knoten(server):
     assert anfrage(url + '/nf/service/?node=<script>', kopf={'X-Service-User': 'a'})[0] == 400
 
 
+def test_node_id_ohne_zeilenende(server):
+    url, tmp = server
+    assert anfrage(url + '/nf/service/?node=aaaaaaaaaaaa%0A', kopf={'X-Service-User': 'a'})[0] == 400
+    assert anfrage(url + '/nf/service/entfernen', 'node=aaaaaaaaaaaa%0A', ANGEMELDET)[0] == 400
+    assert os.listdir(tmp / 'remove') == []
+
+
 def test_entfernen_nur_offline(server):
     url, tmp = server
     code, _, kopf = anfrage(url + '/nf/service/entfernen', 'node=aaaaaaaaaaaa', ANGEMELDET)

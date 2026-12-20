@@ -54,7 +54,8 @@ REMOVE_DIR = ORDNER + '/remove-neander'
 PROTOKOLL = ORDNER + '/protokoll.jsonl'
 UEBERSICHT = ORDNER + '/overrides.json'
 
-NODE_ID = re.compile(r'^[0-9a-f]{12}$')
+# \Z statt $: $ liesse ein Zeilenende hinten zu (node=...%0A)
+NODE_ID = re.compile(r'^[0-9a-f]{12}\Z')
 
 
 # --- Koordinaten, tolerant gelesen (wie das Feld SNMP Location bei UniFi) ----

@@ -60,6 +60,12 @@ systemctl enable locator.service
 systemctl restart locator.service
 install -d -m 0700 -o locator -g locator /var/lib/locator/eingang
 
+# Der Proxy (twin2) ist das IPv4-Standard-Gateway der VM; nur ihm glaubt nginx
+# X-Real-IP (nginx-locator.conf). Die Adresse steht nicht im Repo.
+GW=$(ip -4 route show default | awk '{print $3; exit}')
+[ -n "$GW" ] || { echo "Kein IPv4-Standard-Gateway, Proxy unbekannt." >&2; exit 1; }
+printf '# Proxy vor map6 (IPv4-Standard-Gateway), geschrieben von locator/einrichten.sh\nset_real_ip_from %s;\n' "$GW" \
+	> /etc/nginx/locator-proxy.conf
 install -m 0644 "$HIER/nginx-locator-log.conf" /etc/nginx/conf.d/karte-locator-log.conf
 install -m 0644 "$HIER/nginx-locator.conf" /etc/nginx/sites-available/locator.conf
 ln -sf /etc/nginx/sites-available/locator.conf /etc/nginx/sites-enabled/locator.conf

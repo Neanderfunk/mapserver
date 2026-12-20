@@ -5,7 +5,7 @@
   sudo locator-auswertung [--json]
 
 Je Knoten die letzte Meldung: Zeit, Domain, Release, Zahl der Netze,
-exit_ip neben der Absenderadresse am Proxy (X-Forwarded-For), je gesehener
+exit_ip neben der Absenderadresse (von nginx geprueft), je gesehener
 Mesh-ID staerkster Pegel und Zahl der BSSIDs, dazu die Domain, in die die
 Regel E11 verschieben wuerde (-75 dBm, adorfer 20.11.2026), und ob er nach
 Regel E12 gehen darf (aus den Meldungen, ohne Kartendaten). Nach aussen
@@ -134,7 +134,9 @@ def auswerten(je_knoten, meshids, flaechen=None, positionen=None, karte=None):
         e = k['letzte']
         m = e['meldung']
         exit_ip = m.get('exit_ip') or {}
-        xff = (e.get('x_forwarded_for') or '').split(',')[0].strip()
+        # 'absender' seit 20.12.2026 (von nginx geprueft), vorher der erste
+        # Eintrag aus X-Forwarded-For, den der Absender selbst setzen konnte
+        xff = e.get('absender') or (e.get('x_forwarded_for') or '').split(',')[0].strip()
         wifi = m.get('wifi') if isinstance(m.get('wifi'), list) else []
         partner = ortung.mesh_partner(wifi, meshids)
         ls = k.get('lan_switch')

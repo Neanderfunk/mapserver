@@ -1449,6 +1449,36 @@ beschrieben.
 
 Zwischen Meldung und Wechsel liegt also bis zu gut eine Stunde.
 
+### Wer melden darf
+
+Seit 20.12.2026 nimmt `annahme.py` nur Meldungen an, die vom Knoten selbst
+aus dem Mesh von 25_hvb kommen (`ortung.absender_pruefen`). Alle anderen
+bekommen 403, nichts wird abgelegt.
+
+- **Nur IPv6.** Über IPv4 käme die Meldung aus dem Heimnetz des Betreibers,
+  das lässt sich nicht prüfen. Vom 06. bis 20.12.2026 kamen über IPv4 nur
+  Scanner, alle Meldungen und Manifest-Abrufe über IPv6.
+- **Aus dem Präfix von 25_hvb.** Das ist das Präfix, das map6 selbst auf
+  `bat-25_hvb` per RA bekommt. Wechselt 25_hvb den Supernode, gilt auch
+  dessen 25er-Netz. Der Adressplan der Supernodes ist
+  `<Block /48>:<Supernode><Domain>::/64`, die Domainnummer steht
+  hexadezimal im letzten Byte der vierten Gruppe (25 = `19`). Als Block
+  zählt jeder, den map6 auf der bat-Schnittstelle einer Neanderfunk-Domain
+  hat (`bat-<NN>_…`), nicht die anderer Communities. Ohne globale Adresse
+  dort (RA aus) nimmt die Annahme nichts an.
+- **Hinten die EUI-64 der node_id.** Gluon gibt br-client die primäre MAC,
+  die SLAAC-Adresse endet also auf die node_id, mit `ff:fe` in der Mitte und
+  gekipptem Bit 0x02 im ersten Byte. Am 20.12.2026 traf das auf alle 9
+  gespeicherten Meldungen zu.
+
+Den Absender bestimmt nginx (`locator/nginx-locator.conf`). twin2 setzt
+`X-Real-IP`, und dem glaubt nginx nur vom Proxy (`set_real_ip_from` in
+`/etc/nginx/locator-proxy.conf`, schreibt `locator/einrichten.sh` aus dem
+IPv4-Standard-Gateway). `X-Forwarded-For` taugt nicht: twin2 hängt dort nur
+an, den Anfang kann der Absender selbst setzen. Wer map6 direkt anspricht,
+behält seine echte Adresse. Meldungen bis 20.12.2026 tragen noch
+`x_forwarded_for` statt `absender`.
+
 ### Reihenfolge der Wege
 
 | Stufe | Weg | greift, wenn |

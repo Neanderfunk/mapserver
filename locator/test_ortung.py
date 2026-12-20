@@ -76,8 +76,79 @@ def test_meshids_conf_eindeutig():
     assert len(ids) == len(set(ids)) and 'hvb-mesh' in ids
 
 
+# /proc/net/if_inet6 von map6 im Kleinen (Dokumentationspraefix statt der
+# echten): bat-25_hvb im Block 2001:db8:2f00::/48 mit Supernode 07, Domain
+# 0x19; bat-01_vel in einem zweiten Block; Link-local, ULA und ens18 zaehlen nicht.
+INET6 = """20010db82f0007190000000000000001 1a 40 00 80 bat-25_hvb
+fd66666e656664190000000000000001 1a 40 00 80 bat-25_hvb
+fe800000000000000000000000000001 1a 40 20 80 bat-25_hvb
+20010db8aaaa04010000000000000001 05 40 00 80 bat-01_vel
+20010db8bbbb00000000000000000001 02 40 00 80 ens18
+20010db8cccc12190000000000000001 07 40 00 80 bat-ffhh_sued
+"""
+# node_id 0123456789ab: EUI-64 0323:45ff:fe67:89ab
+GUT = '2001:db8:2f00:719:323:45ff:fe67:89ab'
+
+
+@pytest.fixture
+def praefixe(tmp_path):
+    p = tmp_path / 'if_inet6'
+    p.write_text(INET6)
+    return ortung.bat_praefixe(str(p))
+
+
+def test_bat_praefixe(praefixe):
+    eigene, bloecke = praefixe
+    assert {str(n) for n in eigene} == {'2001:db8:2f00:719::/64'}
+    assert {str(n) for n in bloecke} == {'2001:db8:2f00::/48', '2001:db8:aaaa::/48'}
+
+
+def test_eui64():
+    assert ortung.eui64('0123456789ab').hex() == '032345fffe6789ab'
+    assert ortung.eui64('deadbeef0001').hex() == 'dcadbefffeef0001'
+
+
+def test_absender_vom_knoten_selbst(praefixe):
+    ortung.absender_pruefen(GUT, '0123456789ab', praefixe)
+
+
+@pytest.mark.parametrize('absender,grund', [
+    ('', 'unbekannt'),
+    ('192.0.2.10', 'nur IPv6'),
+    ('::ffff:192.0.2.10', 'nur IPv6'),
+    ('2001:db8:9999:719:323:45ff:fe67:89ab', 'nicht aus dem Mesh'),   # fremder Block
+    ('2001:db8:2f00:718:323:45ff:fe67:89ab', 'nicht aus dem Mesh'),   # Domain 24
+    ('fd66:666e:6566:6419:323:45ff:fe67:89ab', 'nicht aus dem Mesh'),  # ULA
+    ('2001:db8:2f00:719:323:45ff:fe67:89ac', 'node_id'),               # anderer Knoten
+    ('2001:db8:2f00:719::1234', 'node_id'),
+])
+def test_absender_abgelehnt(praefixe, absender, grund):
+    with pytest.raises(ortung.Ungueltig, match=grund):
+        ortung.absender_pruefen(absender, '0123456789ab', praefixe)
+
+
+def test_absender_25er_netz_eines_anderen_supernodes(praefixe):
+    """Wechselt 25_hvb den Supernode, gilt dessen :<sn>19::/64 im bekannten Block."""
+    ortung.absender_pruefen('2001:db8:aaaa:319:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+    with pytest.raises(ortung.Ungueltig):
+        ortung.absender_pruefen('2001:db8:aaaa:318:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+    # Block einer anderen Community: deren 25er-Netz ist nicht 25_hvb
+    with pytest.raises(ortung.Ungueltig):
+        ortung.absender_pruefen('2001:db8:cccc:1219:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+
+
+def test_ohne_praefixe_nimmt_niemand_an():
+    with pytest.raises(ortung.Ungueltig):
+        ortung.absender_pruefen(GUT, '0123456789ab', (set(), set()))
+
+
 @pytest.fixture
 def server(tmp_path, monkeypatch):
+    (tmp_path / 'if_inet6').write_text(INET6)
+    monkeypatch.setenv('LOCATOR_INET6', str(tmp_path / 'if_inet6'))
+    ablage = tmp_path / 'eingang'
+    ablage.mkdir()
+    tmp_path = ablage
     monkeypatch.setenv('LOCATOR_ABLAGE', str(tmp_path))
     import importlib
     import annahme
@@ -88,9 +159,10 @@ def server(tmp_path, monkeypatch):
     s.shutdown()
 
 
-def post(url, daten):
+def post(url, daten, absender=GUT):
     r = urllib.request.Request(url, data=daten, method='POST',
-                               headers={'Content-Type': 'application/json', 'X-Forwarded-For': '192.0.2.10'})
+                               headers={'Content-Type': 'application/json', 'X-Locator-Absender': absender,
+                                        'X-Forwarded-For': '192.0.2.10'})
     try:
         with urllib.request.urlopen(r) as a:
             return a.status, json.load(a)
@@ -105,7 +177,17 @@ def test_annahme_legt_ab(server):
     dateien = list(ablage.glob('*/*.json'))
     assert len(dateien) == 1 and oct(dateien[0].stat().st_mode & 0o777) == '0o600'
     e = json.load(open(dateien[0]))
-    assert e['x_forwarded_for'] == '192.0.2.10' and e['meldung']['node_id'] == '0123456789ab'
+    assert e['absender'] == GUT and e['meldung']['node_id'] == '0123456789ab'
+    assert 'x_forwarded_for' not in e
+
+
+def test_annahme_nur_vom_knoten_selbst(server):
+    url, ablage = server
+    daten = json.dumps(meldung(wifi=[w('1')])).encode()
+    assert post(url + '/hvb/locate', daten, absender='192.0.2.10')[0] == 403
+    assert post(url + '/hvb/locate', daten, absender='2001:db8:2f00:719::1')[0] == 403
+    assert post(url + '/hvb/locate', daten, absender='')[0] == 403
+    assert not list(ablage.glob('*/*.json'))
 
 
 def test_annahme_legt_sparsam_ab(server):

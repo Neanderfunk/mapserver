@@ -8,6 +8,7 @@ lan_mesh/lan_switch: Knoten in 25_hvb mit LAN-Mesh-Nachbarn genau einer
 anderen Domain schalten selbst um (adorfer 20.11.2026, Konzept 4.3/4.4);
 dafuer keine Auswertung, kein Manifest, E12 gilt nicht.
 """
+import ipaddress
 import math
 import re
 
@@ -53,6 +54,68 @@ def pruefen(m):
     if 'lan_switch' in m and not isinstance(m['lan_switch'], str):
         raise Ungueltig('lan_switch: Domain als Zeichenkette')
     return len(wifi)
+
+
+# --- Absender (adorfer 20.12.2026) -----------------------------------------
+# Echte Meldungen kommen ueber das Mesh von 25_hvb: IPv6 aus dessen Praefix,
+# hinten die EUI-64 der primaeren MAC, also der node_id (Gluon gibt sie
+# br-client). Am 20.12.2026 traf das auf alle 9 gespeicherten Meldungen zu.
+# IPv4 kaeme aus dem Heimnetz des Betreibers und laesst sich nicht pruefen.
+#
+# Das Praefix kommt von map6 selbst: was auf bat-25_hvb per RA ankommt.
+# Wechselt 25_hvb zu einem anderen Supernode, gilt auch dessen 25er-Netz:
+# Adressplan der Supernodes <Block /48>:<Supernode><Domain>::/64, die
+# Domainnummer hexadezimal im letzten Byte der vierten Gruppe (25 = 0x19),
+# Bloecke wie auf einer bat-Schnittstelle einer Neanderfunk-Domain auf map6
+# (bat-<NN>_<kuerzel>); die anderer Communities zaehlen nicht.
+QUELL_BAT = 'bat-25_hvb'
+QUELL_NUMMER = 25
+EIGENE_BAT = re.compile(r'^bat-[0-9]{2}_')
+ULA = ipaddress.IPv6Network('fc00::/7')
+
+
+def eui64(node_id):
+    """Die hinteren 8 Byte der SLAAC-Adresse zur node_id (primaere MAC)."""
+    b = bytearray(bytes.fromhex(node_id))
+    b[0] ^= 0x02
+    return bytes(b[:3]) + b'\xff\xfe' + bytes(b[3:])
+
+
+def bat_praefixe(pfad='/proc/net/if_inet6', quelle=QUELL_BAT):
+    """(Praefixe /64 auf bat-25_hvb, Bloecke /48 auf bat-<NN>_*), jeweils
+    nur globale Adressen ohne ULA. Zeilenformat von /proc/net/if_inet6:
+    Adresse, Index, Praefixlaenge, Scope, Flags, Name (Zahlen hexadezimal)."""
+    eigene, bloecke = set(), set()
+    with open(pfad, encoding='ascii') as f:
+        for zeile in f:
+            t = zeile.split()
+            if len(t) < 6 or not EIGENE_BAT.match(t[5]) or t[3] != '00':
+                continue
+            a = ipaddress.IPv6Address(bytes.fromhex(t[0]))
+            if a in ULA:
+                continue
+            bloecke.add(ipaddress.IPv6Network((a, 48), strict=False))
+            if t[5] == quelle and int(t[2], 16) == 64:
+                eigene.add(ipaddress.IPv6Network((a, 64), strict=False))
+    return eigene, bloecke
+
+
+def absender_pruefen(absender, node_id, praefixe):
+    """Wirft Ungueltig, wenn die Meldung nicht vom Knoten selbst aus dem
+    Mesh von 25_hvb kommt. praefixe: Ergebnis von bat_praefixe."""
+    try:
+        a = ipaddress.ip_address(absender or '')
+    except ValueError:
+        raise Ungueltig('Absender unbekannt')
+    if a.version != 6 or a.ipv4_mapped:
+        raise Ungueltig('nur IPv6 aus dem Mesh von 25_hvb')
+    eigene, bloecke = praefixe
+    netz = ipaddress.IPv6Network((a, 64), strict=False)
+    fuenfundzwanziger = a.packed[7] == QUELL_NUMMER and any(a in b for b in bloecke)
+    if netz not in eigene and not fuenfundzwanziger:
+        raise Ungueltig('Absender nicht aus dem Mesh von 25_hvb')
+    if a.packed[8:] != eui64(node_id):
+        raise Ungueltig('Absender passt nicht zur node_id')
 
 
 def lan_mesh(m):

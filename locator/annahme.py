@@ -10,6 +10,11 @@ weitergegeben. Antwort 200 mit {"angenommen": true, "netze": n}; der Knoten
 wertet sie nicht aus.
 
 Hinter nginx (web/nginx-locator.conf), nur an der Loopback-Adresse.
+
+Seit 20.12.2026 nur Meldungen vom Knoten selbst aus dem Mesh von 25_hvb
+(ortung.absender_pruefen): nginx reicht den Absender in X-Locator-Absender
+durch, von twin2 aus X-Real-IP, sonst die eigene Gegenstelle. Andere
+Absender bekommen 403, nichts wird abgelegt.
 """
 import datetime
 import json
@@ -24,15 +29,17 @@ import ortung  # noqa: E402
 ABLAGE = os.environ.get('LOCATOR_ABLAGE', '/var/lib/locator/eingang')
 ADRESSE = os.environ.get('LOCATOR_ADRESSE', '127.0.0.1')
 PORT = int(os.environ.get('LOCATOR_PORT', '8781'))
+INET6 = os.environ.get('LOCATOR_INET6', '/proc/net/if_inet6')
+ABSENDER = 'X-Locator-Absender'   # setzt nginx (nginx-locator.conf)
 
 
-def ablegen(meldung, xff, ua):
+def ablegen(meldung, absender, ua):
     jetzt = datetime.datetime.now(datetime.timezone.utc)
     ordner = os.path.join(ABLAGE, jetzt.strftime('%Y-%m-%d'))
     os.makedirs(ordner, mode=0o700, exist_ok=True)
     name = '%s-%s-%s.json' % (jetzt.strftime('%H%M%S'), meldung['node_id'], secrets.token_hex(3))
     inhalt = {'empfangen': jetzt.isoformat(timespec='seconds'),
-              'x_forwarded_for': xff, 'user_agent': ua, 'meldung': ortung.sparsam(meldung)}
+              'absender': absender, 'user_agent': ua, 'meldung': ortung.sparsam(meldung)}
     fd = os.open(os.path.join(ordner, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as f:
         json.dump(inhalt, f, ensure_ascii=False)
@@ -64,7 +71,14 @@ class Annahme(BaseHTTPRequestHandler):
             netze = ortung.pruefen(meldung)
         except (ValueError, ortung.Ungueltig) as e:
             return self.antwort(400, {'fehler': str(e)[:200]})
-        ablegen(meldung, self.headers.get('X-Forwarded-For', ''), self.headers.get('User-Agent', ''))
+        absender = self.headers.get(ABSENDER, '')
+        try:
+            ortung.absender_pruefen(absender, meldung['node_id'], ortung.bat_praefixe(INET6))
+        except ortung.Ungueltig as e:
+            return self.antwort(403, {'fehler': str(e)})
+        except OSError:
+            return self.antwort(503, {'fehler': 'Praefixe nicht lesbar'})
+        ablegen(meldung, absender, self.headers.get('User-Agent', ''))
         # 200, nicht 202: uclient-fetch und busybox-wget zaehlen nur 200 als
         # Erfolg (Packages-Session 20.11.2026)
         self.antwort(200, {'angenommen': True, 'netze': netze})

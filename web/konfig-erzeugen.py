@@ -1005,7 +1005,7 @@ server {
 		proxy_pass $nominatim?format=json&zoom=18&addressdetails=0&lat=$karte_geo_lat&lon=$karte_geo_lon&accept-language=$karte_geo_sprache;
 		proxy_ssl_server_name on;
 		proxy_ssl_name nominatim.openstreetmap.org;
-		proxy_pass_request_headers off;
+%(tls_pruefen)s		proxy_pass_request_headers off;
 		proxy_set_header Host nominatim.openstreetmap.org;
 		proxy_set_header User-Agent "Freifunk-Karte %(fqdn)s (projekt@neanderfunk.de)";
 		proxy_set_header Referer "https://%(fqdn)s/";
@@ -1053,6 +1053,16 @@ API = """	location /nf/ {
 """
 
 
+# Zertifikat der Gegenstelle pruefen, bei https-Upstreams (Nominatim, idm;
+# 20.12.2026). Ohne proxy_ssl_verify nimmt nginx jedes Zertifikat. Tiefe 3:
+# Let's Encrypt liefert Blatt, YR1/YE1, Root YR/YE, darueber ISRG Root X1/X2;
+# mit der nginx-Vorgabe 1 scheitern beide (gemessen auf map6 am 20.12.2026).
+TLS_PRUEFEN = """		proxy_ssl_verify on;
+		proxy_ssl_verify_depth 3;
+		proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+"""
+
+
 # Service-Menue hinter Anmeldung, nur auf der neander-Gesamtkarte (adorfer
 # 26.09.2026). Wie bei mitfunken: Authentik, Proxy-Provider "Forward auth
 # (single application)", Application neanderfunk-mapserver, Embedded Outpost
@@ -1067,7 +1077,7 @@ SERVICE = """	location /outpost.goauthentik.io {
 		proxy_pass              $idm$uri$is_args$args;
 		proxy_ssl_server_name   on;
 		proxy_ssl_name          idm.ffnef.de;
-		proxy_set_header        Host idm.ffnef.de;
+%(tls_pruefen)s		proxy_set_header        Host idm.ffnef.de;
 		proxy_set_header        X-Forwarded-Host $http_host;
 		proxy_set_header        X-Forwarded-Proto https;
 		proxy_set_header        X-Original-URL https://$http_host$request_uri;
@@ -1335,7 +1345,8 @@ def main():
             # Daten je Domain und Sammelkarte ohne eigene Karte (yanic-conf.py)
             for unter in [d['code'] for d in seine] + [o for gg, o, _c, _n in gruppen() if gg == g]:
                 os.makedirs(f'{verz}/data/{unter}', exist_ok=True)
-        service = SERVICE % {'resolver': resolver()} if (g, ort) == ('neander', 'alle') else ''
+        service = (SERVICE % {'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN}
+                   if (g, ort) == ('neander', 'alle') else '')
         servername = fqdn + extra
         kanonisch = ''
         if g in ORTSKARTEN_AUS and namen.get(pfad):
@@ -1348,7 +1359,7 @@ def main():
         site.append(VHOST % {'titel': titel, 'fqdn': fqdn, 'namen': extra, 'host': pfad,
                              'servername': servername, 'kanonisch': kanonisch,
                              'web': WEB, 'vorgabe': '', 'api': api, 'service': service,
-                             'resolver': resolver()})
+                             'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN})
         print(f'  {fqdn:38} {titel}' + (f' (+{len(namen[pfad])} Namen)' if pfad in namen else '')
               + (f' (+{len(umleiten[pfad])} Umleitungen)' if pfad in umleiten else ''))
         if pfad in umleiten:

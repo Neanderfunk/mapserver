@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 
 spec = importlib.util.spec_from_file_location('konfig', os.path.join(os.path.dirname(__file__), 'konfig-erzeugen.py'))
 konfig = importlib.util.module_from_spec(spec)
@@ -271,3 +272,17 @@ def test_hinweise_rangfolge(tmp_path, monkeypatch):
     assert 'D-Link DIR-505' in h[1]['models'] and 'D-Link DIR-505' in h[2]['models']
     assert h[2]['models'] == ['D-Link DIR-505', 'Ubiquiti UniFi AP']
     assert all(x['text'] for x in h) and h[0]['short'] and h[1]['short']
+
+
+def test_https_upstreams_pruefen_das_zertifikat():
+    """Nominatim und idm: proxy_ssl_verify mit Tiefe 3 (Let's Encrypt, 20.12.2026)"""
+    werte = {k: '' for k in ('titel', 'fqdn', 'namen', 'host', 'servername', 'kanonisch', 'web', 'vorgabe',
+                             'api', 'service')}
+    for text in (konfig.VHOST % dict(werte, resolver='127.0.0.53', tls_pruefen=konfig.TLS_PRUEFEN),
+                 konfig.SERVICE % {'resolver': '127.0.0.53', 'tls_pruefen': konfig.TLS_PRUEFEN}):
+        bloecke = [b for b in text.split('location') if re.search(r'proxy_pass\s+\$', b) and 'https://' in b]
+        assert bloecke
+        for b in bloecke:
+            b = re.sub(r'[ \t]+', ' ', b)
+            assert 'proxy_ssl_verify on;' in b and 'proxy_ssl_verify_depth 3;' in b
+            assert 'proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;' in b

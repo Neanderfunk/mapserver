@@ -1226,6 +1226,17 @@ höchstens eine Anfrage je Sekunde an Nominatim. Probe:
 `curl -sI 'https://karte.neanderfunk.de/nf/ort/reverse?lat=51.2506&lon=6.9746'`
 (zweimal: `X-Cache-Status: HIT`).
 
+Seit 20.12.2026 prüft nginx das Zertifikat von Nominatim, ebenso das von
+`idm.ffnef.de` für das Service-Menü (`TLS_PRUEFEN` in `konfig-erzeugen.py`).
+Die Tiefe 3 ist nötig: Let's Encrypt liefert vier Glieder bis ISRG Root
+X1/X2, mit der nginx-Vorgabe 1 scheitern beide. Das CA-Bündel kommt aus
+`ca-certificates` (`/etc/ssl/certs/ca-certificates.crt`). nginx lädt es
+beim Start, ohne die Datei scheitert `nginx -t`.
+
+Fällt Nominatim aus oder passt sein Zertifikat nicht, fehlt nur die Adresse
+in der Standortwahl. Was schon im Cache liegt, kommt weiter. Die Karte und
+die Koordinaten bleiben. Fällt idm aus, geht nur das Service-Menü nicht.
+
 ### Erstsichtung aus der alten Karte
 
 Unsere Karte kennt einen Knoten erst, seit wir messen; im Knotenfenster stünde

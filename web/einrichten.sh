@@ -50,7 +50,9 @@ Pin: origin deb.nodesource.com
 Pin-Priority: 600
 X
 apt-get update -qq
-apt-get install -y -qq nodejs git nginx
+# ca-certificates: nginx prueft damit Nominatim und idm (proxy_ssl_verify) und
+# laedt die Datei beim Start; fehlt sie, scheitert nginx -t
+apt-get install -y -qq nodejs git nginx ca-certificates
 node --version
 
 echo "== meshviewer bauen =="

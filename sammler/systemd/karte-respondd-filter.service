@@ -1,0 +1,13 @@
+[Unit]
+Description=respondd-Antworten (Port 1001) nur ins Mesh
+Documentation=https://github.com/Neanderfunk/mapserver/blob/main/sammler/respondd-filter.nft
+Before=mesh-announce.service unifi-respondd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/karte-en/respondd-filter.nft
+ExecStop=/usr/sbin/nft delete table inet karte_respondd
+
+[Install]
+WantedBy=multi-user.target

@@ -1576,6 +1576,28 @@ maskiert aus, Links haben ein festes Schema oder sind kodiert, yanic schreibt
 JSON mit maskiertem `<`, `>`, `&`. Checkmk gibt keine Knotentexte aus,
 `owner` verwirft VictoriaMetrics beim Empfang.
 
+**Von außen an yanic:** gar nicht. Alle Sockets hängen an der link-local-Adresse
+ihrer bat-Schnittstelle (`ss -u -a -n -p`, 106 von 106 am 20.12.2026). Ein
+Paket an unsere globale Adresse in einer Domain (2a03:…, über den Supernode
+von außen erreichbar) weist der Kernel mit „port unreachable“ ab, an die
+link-local-Adresse nimmt er es an (Gegenprobe). Fälschen kann also nur, wer im
+Mesh hängt, als Knoten oder Client.
+
+**Port 1001 (mesh-announce, unifi_respondd):** beide lauschen auf allen
+Adressen und beantworten nur Fragen, die über bat-* ankommen. Fragen an unsere
+Domain-Adressen leiten die Supernodes aber aus dem Internet herein: 54
+Anfragen mit 1836 Byte von außen ergaben 565 Antwortpakete mit rund 304 KB
+über ens18, mit gefälschtem Absender ein Verstärker gegen Dritte. Seitdem:
+
+- `karte-respondd-filter.service` (`sammler/respondd-filter.nft`, eingespielt
+  von `mesh-announce-einrichten.sh`): Antworten von Port 1001 gehen nur über
+  bat-* und lo hinaus. Gemessen vorher: 183 von 183 echten Antworten über
+  bat-*. Gegenprobe danach: dieselbe Probe von außen, 565 Pakete im
+  Filterzähler, nichts über ens18.
+- unifi_respondd-Fork `96f7bd8`: ein Paket ohne UTF-8 oder eine Einzelanfrage
+  alten Stils („nodeinfo“ ohne GET) beendete den Dienst, auch von außen.
+  Jetzt erst die Schnittstelle, dann nur „GET …“.
+
 ## Neustart der Maschine
 
 Alles kommt von selbst hoch: Module über `modules-load.d`, acht Tunnel-Units

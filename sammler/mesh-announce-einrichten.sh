@@ -7,7 +7,8 @@
 # Auf der Karten-VM als root: sudo ./mesh-announce-einrichten.sh
 #
 # Teilt sich Port 1001 mit unifi_respondd; beide setzen SO_REUSEADDR (unser
-# Fork ab ff9999c).
+# Fork ab ff9999c). Spielt auch den Filter ein, der Antworten von Port 1001
+# nur ueber bat-* hinauslaesst (respondd-filter.nft).
 set -euo pipefail
 
 HIER=$(cd "$(dirname "$0")" && pwd)
@@ -33,7 +34,14 @@ install -d -m 0755 /etc/mesh-announce
 install -m 0755 "$HIER/mesh-announce-conf.py" /usr/local/sbin/karte-mesh-announce-conf
 install -m 0644 "$HIER/systemd/mesh-announce.service" /etc/systemd/system/
 install -m 0755 "$HIER/../tunnel/waechter.sh" /usr/local/sbin/karte-en-waechter
+# Antworten auf Port 1001 nur ins Mesh (gilt auch fuer unifi_respondd)
+install -d -m 0755 /etc/karte-en
+install -m 0644 "$HIER/respondd-filter.nft" /etc/karte-en/respondd-filter.nft
+install -m 0644 "$HIER/systemd/karte-respondd-filter.service" /etc/systemd/system/
+nft -c -f /etc/karte-en/respondd-filter.nft
 systemctl daemon-reload
+systemctl enable -q karte-respondd-filter.service
+systemctl restart karte-respondd-filter.service
 systemctl enable mesh-announce.service
 systemctl restart mesh-announce.service
 sleep 3

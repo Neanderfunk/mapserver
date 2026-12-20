@@ -1,0 +1,26 @@
+#!/usr/sbin/nft -f
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# respondd-Antworten des Kartenservers (Port 1001: mesh-announce und
+# unifi_respondd) gehen nur ins Mesh.
+#
+# Beide Dienste lauschen auf allen Adressen. Fragen ueber die oeffentliche
+# Adresse beantworten sie nicht, wohl aber Fragen an unsere Adressen in den
+# Domains (2a03:..., 2a13:...), und die leiten die Supernodes aus dem
+# Internet herein. Am 20.12.2026 gemessen: 54 Anfragen mit 1836 Byte von
+# aussen ergaben 565 Antwortpakete mit rund 304 KB ueber die oeffentliche
+# Schnittstelle, mit gefaelschtem Absender ein Verstaerker gegen Dritte.
+# Echte Antworten gehen nur ueber bat-* (183 von 183 in drei Minuten).
+#
+# Eingespielt von karte-respondd-filter.service. Neu laden: systemctl
+# restart karte-respondd-filter; Zaehler: nft list table inet karte_respondd
+
+table inet karte_respondd
+delete table inet karte_respondd
+
+table inet karte_respondd {
+	chain ausgang {
+		type filter hook output priority filter; policy accept;
+		udp sport 1001 oifname != "bat-*" oifname != "lo" counter drop
+	}
+}

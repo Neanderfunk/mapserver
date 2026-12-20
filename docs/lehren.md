@@ -121,11 +121,15 @@ Reihenfolge, zu erhaltende Dateien und Abhängigkeiten: [neuaufbau.md](neuaufbau
   24.09.2026 anonyme Anfragen an VictoriaMetrics durch, auch `delete_series`.
   Seither haben die Verwaltungsfunktionen einen Schlüssel. Bei jedem Dienst
   hinter einem Proxy fragen, wer durch den Proxy hindurch was darf.
-- **Keine Firewall auf der VM**, gefiltert wird davor. Von außen erreichbar
-  sind nur nginx (80) und ssh; der Checkmk-Agent lauscht zwar auf allen
-  Adressen, ist aber davor gesperrt, respondd beantwortet keine Unicast-Frage
-  von außen. Bei jedem Rundgang von außen nachmessen, nicht aus `ss`
-  schließen.
+- **Gefiltert wird fast nur davor.** Der Filter vor der VM sperrt einzelne
+  Ports (Checkmk-Agent 6556), er ist keine Positivliste: alles andere kommt
+  an, UDP 1001 eingeschlossen. Von außen antworten nur nginx (80) und ssh.
+  respondd beantwortet keine Frage an die öffentliche Adresse, wohl aber an
+  unsere Adressen in den Domains, und die leiten die Supernodes aus dem
+  Internet herein. Deshalb seit 20.12.2026 die einzige Regel auf der VM:
+  Antworten von Port 1001 nur über bat-* (`sammler/respondd-filter.nft`).
+  Bei jedem Rundgang von außen nachmessen, auch über die Domain-Adressen,
+  nicht aus `ss` schließen.
 - **journald** ist auf 1 GB begrenzt, mit dem Dateinamen, den alle
   Neanderfunk-Hosts nutzen (`90-groesse.conf`), damit später nicht zwei
   Drop-ins nebeneinander liegen.

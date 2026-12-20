@@ -174,7 +174,7 @@ MACs und neuer Name an fremden Brokern, siehe oben), Konfiguration und alle Date
 | Checkmk | Server holt per Legacy-Pull (Port 6556) | Host-Adresse im Checkmk anpassen; Freigabe vor der VM |
 | Service-Menü | Authentik (Forward auth, Name `karte.neanderfunk.de`) | nichts, solange der Name bleibt |
 | Ortsnamen in der Standortwahl | `/nf/ort/` reicht an einen Nominatim-Dienst weiter | nichts |
-| Filter vor der VM | Auf der VM selbst gibt es keine Firewall-Regeln, gefiltert wird davor | Freigaben für 80, 62954, 51820, 6556 (nur Checkmk) auf die neue Adresse |
+| Filter vor der VM | Gefiltert wird davor; auf der VM nur `karte-respondd-filter` (Antworten von Port 1001 nur über bat-*, kommt mit `mesh-announce-einrichten.sh`) | Freigaben für 80, 62954, 51820, 6556 (nur Checkmk) auf die neue Adresse |
 
 ## Prüfungen am Ende
 

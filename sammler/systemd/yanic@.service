@@ -34,6 +34,11 @@ ExecStartPre=+/bin/sh -c '/usr/local/sbin/karte-en-yanic-conf %i > /etc/yanic-%i
 ExecStart=/usr/local/bin/yanic serve --config /etc/yanic-%i.conf
 Restart=always
 RestartSec=30
+# Speicher deckeln (Pruefung 20.12.2026): ohne Grenze konnte ein Knoten im
+# Mesh yanic so weit aufblaehen, dass der OOM-Killer auch VictoriaMetrics
+# oder nginx trifft. Im Betrieb 18 bis 86 MB je Instanz.
+MemoryHigh=768M
+MemoryMax=1G
 # yanic fragt nur ueber UDP und schreibt JSON, mehr braucht es nicht.
 NoNewPrivileges=yes
 ProtectSystem=strict

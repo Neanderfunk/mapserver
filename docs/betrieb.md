@@ -315,6 +315,15 @@ fünf Gateways, und die Knoten hängen über viele verschiedene. Das Formular
 führt uns unter der MAC von `td-ffhh_sued`; mesh-announce meldet je Domain
 die MAC der batman-Instanz (`02:45:4e:00:01:<id>`).
 
+Die Hamburger Knoten melden per respondd keine Koordinaten: am 21.12.2026
+kamen 100 von 100 direkten Antworten ohne `location`, quer durch Gluon
+v2021.1 bis v2025.1, und im Zustand von yanic fehlt es bei allen 555. Auf
+der Landkarte steht deshalb kein Knoten. Die Not-Karte startet darum im
+Mesh-Graphen (`START_GRAPH` in `web/konfig-erzeugen.py`, Fork-Option
+`startView`), und die Landkarte öffnet über Hamburg statt über dem
+Ruhrgebiet (`RAHMEN_VORGABE`). Links mit Ansicht, etwa `#/de/map/<node_id>`,
+bleiben, wie sie sind.
+
 **Freifunk Nord (seit 09.12.2026):** eine Domain `ffnord`, acht Peers auf
 Port 10050. Obwohl das Verzeichnis ein Formular nennt, stand der Tunnel
 ohne Eintrag binnen Sekunden. Community und Karte heißen `ffnord`, nicht

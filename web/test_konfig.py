@@ -344,3 +344,14 @@ def test_nosniff_auch_in_locations_mit_eigenem_add_header():
     assert geprueft >= 12
     seite = dict(bloecke(vhost))['location = /index.html {']
     assert 'add_header Content-Security-Policy "%s" always;' % konfig.csp(CSP_KONFIG) in seite
+
+
+def test_rahmen_vorgabe_je_community(tmp_path):
+    """Hamburg ohne Koordinaten: Startausschnitt ueber Hamburg (21.12.2026)"""
+    datei = tmp_path / 'meshviewer.json'
+    datei.write_text(json.dumps({'nodes': [{'node_id': 'a'}, {'node_id': 'b', 'location': None}]}))
+    hh = konfig.RAHMEN_VORGABE['hamburg']
+    assert konfig.rahmen(str(datei), vorgabe=hh) == hh
+    assert konfig.rahmen(str(datei)) == [[51.52, 7.05], [51.20, 7.55]]
+    (nord, west), (sued, ost) = hh
+    assert nord > sued and ost > west and 53 < sued < nord < 54 and 9.5 < west < ost < 10.5

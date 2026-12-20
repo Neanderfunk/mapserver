@@ -39,6 +39,15 @@ EIGEN = 'map6.freifunk.space'
 # Namen der Ortskarten leiten um (namen.conf). adorfer 04.11.2026: "Ich
 # moechte keine Ortskarten zum Ansehen. Alles soll auf die Hauptkarte gehen."
 ORTSKARTEN_AUS = {'neander', 'wupper', 'hamburg', 'ffnord', 'troisdorf'}
+
+# Startausschnitt, wenn die Daten keine Koordinaten hergeben, je Community;
+# sonst das EN-Gebiet (rahmen()). Hamburger Knoten melden per respondd keine
+# Koordinaten (100 von 100 Antworten ohne location, 21.12.2026), die
+# Not-Karte stuende sonst leer ueber dem Ruhrgebiet.
+RAHMEN_VORGABE = {'hamburg': [[53.74, 9.73], [53.39, 10.33]]}
+# Diese Karten starten im Mesh-Graphen statt auf der Landkarte (Fork,
+# startView), Links mit Ansicht bleiben (adorfer 21.12.2026: Not-Karte Hamburg)
+START_GRAPH = {'hamburg'}
 INDEX = '/var/www/karte-index'
 # Linkvorschau (Mastodon, Messenger): die lesen kein Javascript, also stehen
 # Titel und og:-Angaben je Karte schon in der ausgelieferten index.html
@@ -184,10 +193,10 @@ def kern(orte, abstand_km=25, anteil=0.10):
             if len(g) == groesste or len(g) >= anteil * n for o in g]
 
 
-def rahmen(datei, rand=0.02):
-    """Eckpunkte des Startausschnitts aus den Knotenkoordinaten, sonst das
-    EN-Gebiet. Ausreisser zaehlen nicht, siehe kern()."""
-    vorgabe = [[51.52, 7.05], [51.20, 7.55]]
+def rahmen(datei, rand=0.02, vorgabe=None):
+    """Eckpunkte des Startausschnitts aus den Knotenkoordinaten, sonst
+    vorgabe (ohne: das EN-Gebiet). Ausreisser zaehlen nicht, siehe kern()."""
+    vorgabe = vorgabe or [[51.52, 7.05], [51.20, 7.55]]
     try:
         with open(datei, encoding='utf-8') as f:
             knoten = json.load(f).get('nodes', [])
@@ -841,7 +850,8 @@ def konfig(titel, pfad, alle):
                             '(<a href="https://www.govdata.de/dl-de/by-2-0">'
                             'www.govdata.de/dl-de/by-2-0</a>)')}},
         ],
-        'fixedCenter': rahmen(daten),
+        'fixedCenter': rahmen(daten, vorgabe=RAHMEN_VORGABE.get(community)),
+        **({'startView': 'graph'} if community in START_GRAPH else {}),
         # Gesamtkarte eine Stufe enger als eingepasst (Fork,
         # fixedCenterZoomOffset): der Kern fuellt das Bild, wer weiter will,
         # schiebt oder zoomt heraus (adorfer 28.09.2026). Ortskarten nicht,

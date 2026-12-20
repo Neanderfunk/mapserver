@@ -1646,7 +1646,36 @@ Browser-Tab jedes Besuchers ein. Seitdem:
 XSS fand die Prüfung nicht: der meshviewer gibt Knotentexte als Text oder
 maskiert aus, Links haben ein festes Schema oder sind kodiert, yanic schreibt
 JSON mit maskiertem `<`, `>`, `&`. Checkmk gibt keine Knotentexte aus,
-`owner` verwirft VictoriaMetrics beim Empfang.
+`owner` verwirft VictoriaMetrics beim Empfang. Ebenso sauber (Durchsicht
+20.12.2026): das Service-Menü (`html.escape`, eigene CSP ohne JavaScript),
+`konfig-erzeugen.py` (nur eigene Texte in HTML, Modellnamen nur zum Abgleich)
+und Grafana (nur eingebaute Panels, keine Datenlinks mit Label-Werten,
+HTML-Bereinigung an).
+
+**Schutz darunter (seit 20.12.2026):** Karte, Grafana und Service-Menü teilen
+sich die Origin `karte.neanderfunk.de`. Ein Skript, das doch einmal in die
+Karte käme, könnte im Namen einer angemeldeten Person Service-Aktionen
+auslösen; die Prüfung der Origin hilft dann nicht.
+
+- **CSP an der Karte:** `location = /index.html` sendet je Karte eine
+  `Content-Security-Policy`, abgeleitet aus ihrer `config.json` (`csp()` in
+  `konfig-erzeugen.py`). Skripte nur vom eigenen Host und nicht inline,
+  Styles inline erlaubt (`eigenes.css` steht als `<style>` in der Seite),
+  Bilder zusätzlich von den Kachelhosts, Verbindungen zusätzlich zu den Hosts
+  von Zeitreihen, Overrides und Daten. Kein `frame-ancestors`: Communities
+  dürfen die Karte einbetten.
+- **Erprobt vor dem Ausrollen** in Headless-Chromium gegen die echten Seiten,
+  die Kopfzeile per Playwright eingespielt: Kacheln, Knotenfenster mit
+  Diagrammen und Gerätebild, Standortwahl mit Adresse, Luftbilder, Statistik,
+  Graph auf `karte.neanderfunk.de`, `lvr.karte.neanderfunk.de` und
+  `hamburg.map.freifunk.space`, null Verstöße. Gegenprobe mit gestrichenem
+  Kachelhost: keine Kacheln, 154 Verstöße.
+- **nosniff:** `X-Content-Type-Options` auf Server-Ebene und in jeder Location
+  mit eigenem `add_header`, auch in `zeitreihe/nginx-prom.conf`. nginx erbt
+  `add_header` nicht in solche Locations; `web/test_konfig.py` prüft das.
+- **IP-Links:** meshviewer-Fork `ebf9124`, ein Link nur aus echten IPv4- und
+  IPv6-Adressen, mit `rel="noopener noreferrer"`. Vorher wurde jeder Eintrag
+  der Adressliste ein Link, auch `evil.example`.
 
 **Von außen an yanic:** gar nicht. Alle Sockets hängen an der link-local-Adresse
 ihrer bat-Schnittstelle (`ss -u -a -n -p`, 106 von 106 am 20.12.2026). Ein

@@ -278,11 +278,69 @@ def test_https_upstreams_pruefen_das_zertifikat():
     """Nominatim und idm: proxy_ssl_verify mit Tiefe 3 (Let's Encrypt, 20.12.2026)"""
     werte = {k: '' for k in ('titel', 'fqdn', 'namen', 'host', 'servername', 'kanonisch', 'web', 'vorgabe',
                              'api', 'service')}
-    for text in (konfig.VHOST % dict(werte, resolver='127.0.0.53', tls_pruefen=konfig.TLS_PRUEFEN),
-                 konfig.SERVICE % {'resolver': '127.0.0.53', 'tls_pruefen': konfig.TLS_PRUEFEN}):
+    for text in (konfig.VHOST % dict(werte, resolver='127.0.0.53', tls_pruefen=konfig.TLS_PRUEFEN,
+                                     nosniff=konfig.NOSNIFF, csp="default-src 'self'"),
+                 konfig.SERVICE % {'resolver': '127.0.0.53', 'tls_pruefen': konfig.TLS_PRUEFEN,
+                                   'nosniff': konfig.NOSNIFF}):
         bloecke = [b for b in text.split('location') if re.search(r'proxy_pass\s+\$', b) and 'https://' in b]
         assert bloecke
         for b in bloecke:
             b = re.sub(r'[ \t]+', ' ', b)
             assert 'proxy_ssl_verify on;' in b and 'proxy_ssl_verify_depth 3;' in b
             assert 'proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;' in b
+
+
+CSP_KONFIG = {
+    'mapLayers': [{'url': 'https://{s}.tile.example.org/{z}/{x}/{y}.png'}, {'url': 'https://tiles.example/x?'}],
+    'devicePictures': '/pictures-svg/{MODEL_NORMALIZED}.svg',
+    'nodeInfos': [{'href': 'https://grafana.example/d/x', 'name': 'Grafana'}],
+    'prometheus': {'url': 'https://zeit.example/nf/prom'},
+    'serviceOverrides': 'https://zeit.example/nf/overrides.json',
+    'reverseGeocodingApi': '/nf/ort/reverse',
+    'dataPath': ['./data/', 'https://daten.example:8443/data/'],
+}
+
+
+def test_csp_aus_der_konfiguration():
+    """Fremde Hosts je Karte aus ihrer config.json (20.12.2026)"""
+    c = konfig.csp(CSP_KONFIG)
+    teile = {s.split()[0]: s.split()[1:] for s in c.split('; ')}
+    assert teile['script-src'] == ["'self'"]
+    assert teile['img-src'] == ["'self'", 'data:', 'blob:', 'https://*.tile.example.org', 'https://tiles.example']
+    assert teile['connect-src'] == ["'self'", 'https://daten.example:8443', 'https://zeit.example']
+    assert teile['object-src'] == ["'none'"] and 'frame-ancestors' not in teile
+    # Links (href) sind keine Quellen; nichts, was die nginx-Zeile bricht
+    assert 'grafana.example' not in c and '"' not in c and 'None' not in c
+    assert konfig.csp({}) == konfig.csp({'dataPath': './data/', 'prometheus': {}})
+
+
+def bloecke(text):
+    """(Kopf, Inhalt) jeder location in einer nginx-Konfiguration, Inhalt mit
+    verschachtelten Bloecken."""
+    aus = []
+    for m in re.finditer(r'location\b[^{;]*\{', text):
+        tiefe, i = 1, m.end()
+        while tiefe:
+            tiefe += {'{': 1, '}': -1}.get(text[i], 0)
+            i += 1
+        aus.append((m.group(0), text[m.end():i - 1]))
+    return aus
+
+
+def test_nosniff_auch_in_locations_mit_eigenem_add_header():
+    """nginx vererbt add_header nicht in Locations mit eigenem add_header"""
+    werte = {k: '' for k in ('titel', 'fqdn', 'namen', 'host', 'servername', 'kanonisch', 'web', 'vorgabe')}
+    api = konfig.API % {'web': '/w', 'community': 'neander', 'nosniff': konfig.NOSNIFF}
+    service = konfig.SERVICE % {'resolver': '127.0.0.53', 'tls_pruefen': konfig.TLS_PRUEFEN, 'nosniff': konfig.NOSNIFF}
+    vhost = konfig.VHOST % dict(werte, api=api, service=service, resolver='127.0.0.53',
+                                tls_pruefen=konfig.TLS_PRUEFEN, nosniff=konfig.NOSNIFF, csp=konfig.csp(CSP_KONFIG))
+    prom = open(os.path.join(os.path.dirname(__file__), '..', 'zeitreihe', 'nginx-prom.conf'), encoding='utf-8').read()
+    assert konfig.NOSNIFF in vhost[:vhost.index('location')]
+    geprueft = 0
+    for kopf, inhalt in bloecke(vhost) + bloecke(prom):
+        if 'add_header' in inhalt:
+            geprueft += 1
+            assert 'X-Content-Type-Options "nosniff" always;' in inhalt, kopf
+    assert geprueft >= 12
+    seite = dict(bloecke(vhost))['location = /index.html {']
+    assert 'add_header Content-Security-Policy "%s" always;' % konfig.csp(CSP_KONFIG) in seite

@@ -20,6 +20,7 @@ import math
 import os
 import sys
 import urllib.request
+from urllib.parse import urlsplit
 
 KONF = '/etc/karte-en/domains.conf'
 WEB = '/var/www/karte-en'
@@ -951,21 +952,31 @@ server {
 	access_log /var/log/nginx/karte-en.access.log;
 	error_log  /var/log/nginx/karte-en.error.log;
 
+	# nosniff fuer alles (20.12.2026). Achtung: eine Location mit eigenem
+	# add_header erbt diese Zeile nicht, sie steht dort deshalb noch einmal
+	# (test_konfig.py prueft das).
+	%(nosniff)s
+
 	# Eigene Konfiguration und eigene Daten je Vhost, gemeinsamer Build.
 	location = /config.json {
 		alias %(web)s/sites/%(host)s/config.json;
 		add_header Cache-Control "no-cache";
+		%(nosniff)s
 	}
 	# Titel und Linkvorschau je Karte (kopf_ersetzen), auch fuer den
 	# Rueckfall von try_files auf /index.html
 	location = /index.html {
 		alias %(web)s/sites/%(host)s/index.html;
 		add_header Cache-Control "no-cache";
+		%(nosniff)s
+		# je Karte aus ihrer config.json (csp() oben)
+		add_header Content-Security-Policy "%(csp)s" always;
 %(kanonisch)s	}
 	location = /manifest.webmanifest {
 		alias %(web)s/sites/%(host)s/manifest.webmanifest;
 		default_type application/manifest+json;
 		add_header Cache-Control "no-cache";
+		%(nosniff)s
 	}
 	location = /vorschau.png {
 		alias %(web)s/sites/%(host)s/vorschau.png;
@@ -974,6 +985,7 @@ server {
 	location /data/ {
 		alias %(web)s/sites/%(host)s/data/;
 		add_header Cache-Control "no-cache";
+		%(nosniff)s
 	}
 	# Geraetebilder: eigene Bilder (SVG oder JPG), dann device-pictures, dann
 	# ein Ersatzbild aus conf.d/karte-geraetebilder.conf; ein JPG kommt unter
@@ -1020,10 +1032,12 @@ server {
 		proxy_cache_use_stale error timeout updating;
 		add_header X-Cache-Status $upstream_cache_status always;
 		add_header Cache-Control "public, max-age=86400" always;
+		%(nosniff)s
 	}
 %(api)s%(service)s	location / {
 		try_files $uri $uri/ /index.html;
 		add_header Cache-Control "no-cache";
+		%(nosniff)s
 %(kanonisch)s	}
 }
 """
@@ -1037,6 +1051,7 @@ API = """	location /nf/ {
 		default_type application/json;
 		add_header Cache-Control "no-cache";
 		add_header Access-Control-Allow-Origin "*";
+		%(nosniff)s
 	}
 	# Knotensuche (sammler/knotensuche.py): alte Adresse, node_id oder MAC ->
 	# aktuelle Adressen, aus targets.json oben. Ohne Adressbuch der Community
@@ -1053,10 +1068,55 @@ API = """	location /nf/ {
 """
 
 
+# Content-Security-Policy der Karte (20.12.2026): Knotendaten kommen in
+# meshviewer nur als Text in die Seite (Durchsicht 20.12.2026); die CSP ist
+# das Netz darunter, falls sich doch eine Luecke findet. Karte, Grafana und
+# Service-Menue teilen sich die Origin karte.neanderfunk.de, ein Skript aus
+# der Karte koennte sonst im Namen einer angemeldeten Person Service-Aktionen
+# ausloesen. Skripte nur vom eigenen Host, keine Inline-Skripte (der Build hat
+# keine). Styles inline erlaubt: web/einrichten.sh fuegt eigenes.css als
+# <style> ein. Fremde Hosts je Karte aus ihrer eigenen config.json, damit
+# eine neue Kachelquelle nicht still blockiert wird. Kein frame-ancestors:
+# Communities duerfen die Karte einbetten.
+def _herkunft(url):
+    """https://host[:port] einer absoluten URL, sonst None (relativ = self).
+    Leaflet-Platzhalter {s} wird zum Stern."""
+    if not isinstance(url, str):
+        return None
+    u = urlsplit(url)
+    if u.scheme not in ('http', 'https') or not u.netloc:
+        return None
+    return '%s://%s' % (u.scheme, u.netloc.replace('{s}', '*'))
+
+
+def csp(cfg):
+    bilder, verbindungen = set(), set()
+    for ebene in cfg.get('mapLayers') or []:
+        bilder.add(_herkunft(ebene.get('url')))
+    bilder.add(_herkunft(cfg.get('devicePictures')))
+    for liste in ('nodeInfos', 'linkInfos', 'globalInfos'):
+        for info in cfg.get(liste) or []:
+            bilder.add(_herkunft(info.get('image')))
+    pfade = cfg.get('dataPath') or []
+    for url in [pfade] if isinstance(pfade, str) else pfade:
+        verbindungen.add(_herkunft(url))
+    verbindungen.add(_herkunft((cfg.get('prometheus') or {}).get('url')))
+    for k in ('serviceOverrides', 'reverseGeocodingApi'):
+        verbindungen.add(_herkunft(cfg.get(k)))
+
+    def liste(s):
+        return ''.join(' ' + h for h in sorted(s - {None}))
+    return ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:%s; font-src 'self' data:; connect-src 'self'%s; "
+            "worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+            % (liste(bilder), liste(verbindungen)))
+
+
 # Zertifikat der Gegenstelle pruefen, bei https-Upstreams (Nominatim, idm;
 # 20.12.2026). Ohne proxy_ssl_verify nimmt nginx jedes Zertifikat. Tiefe 3:
 # Let's Encrypt liefert Blatt, YR1/YE1, Root YR/YE, darueber ISRG Root X1/X2;
 # mit der nginx-Vorgabe 1 scheitern beide (gemessen auf map6 am 20.12.2026).
+NOSNIFF = 'add_header X-Content-Type-Options "nosniff" always;'
 TLS_PRUEFEN = """		proxy_ssl_verify on;
 		proxy_ssl_verify_depth 3;
 		proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
@@ -1082,6 +1142,7 @@ SERVICE = """	location /outpost.goauthentik.io {
 		proxy_set_header        X-Forwarded-Proto https;
 		proxy_set_header        X-Original-URL https://$http_host$request_uri;
 		add_header              Set-Cookie $auth_cookie;
+		%(nosniff)s
 		auth_request_set        $auth_cookie $upstream_http_set_cookie;
 		proxy_pass_request_body off;
 		proxy_set_header        Content-Length "";
@@ -1091,6 +1152,7 @@ SERVICE = """	location /outpost.goauthentik.io {
 		# relativ, sonst steht hinter dem Proxy http:// in der Umleitung
 		absolute_redirect off;
 		add_header Set-Cookie $auth_cookie;
+		%(nosniff)s
 		return 302 /outpost.goauthentik.io/start?rd=https://$http_host$request_uri;
 	}
 	# Welche Knoten einen Override haben, nur die Felder, ohne Anmeldung: die
@@ -1101,6 +1163,7 @@ SERVICE = """	location /outpost.goauthentik.io {
 		default_type application/json;
 		add_header Cache-Control "no-cache";
 		add_header Access-Control-Allow-Origin "*";
+		%(nosniff)s
 	}
 	# Service-Menue (service/service.py), unter /nf/, weil der Service Worker
 	# der Karte dort nicht eingreift
@@ -1116,6 +1179,7 @@ SERVICE = """	location /outpost.goauthentik.io {
 		proxy_set_header X-Service-User $service_user;
 		add_header Cache-Control "no-store" always;
 		add_header X-Frame-Options "DENY" always;
+		%(nosniff)s
 		add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" always;
 		client_max_body_size 8k;
 	}
@@ -1338,14 +1402,15 @@ def main():
         # selbst an und schreibt dann still nichts (20.09.2026). Die Rechte
         # setzt das Einrichtungsskript danach auf yanic:www-data.
         os.makedirs(f'{verz}/data', exist_ok=True)
+        cfg = konfig(titel, pfad, seine)
         with open(f'{verz}/config.json', 'w', encoding='utf-8') as f:
-            json.dump(konfig(titel, pfad, seine), f, ensure_ascii=False, indent=1)
-        api = API % {'web': WEB, 'community': g} if ort == 'alle' else ''
+            json.dump(cfg, f, ensure_ascii=False, indent=1)
+        api = API % {'web': WEB, 'community': g, 'nosniff': NOSNIFF} if ort == 'alle' else ''
         if ort == 'alle':
             # Daten je Domain und Sammelkarte ohne eigene Karte (yanic-conf.py)
             for unter in [d['code'] for d in seine] + [o for gg, o, _c, _n in gruppen() if gg == g]:
                 os.makedirs(f'{verz}/data/{unter}', exist_ok=True)
-        service = (SERVICE % {'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN}
+        service = (SERVICE % {'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN, 'nosniff': NOSNIFF}
                    if (g, ort) == ('neander', 'alle') else '')
         servername = fqdn + extra
         kanonisch = ''
@@ -1359,7 +1424,8 @@ def main():
         site.append(VHOST % {'titel': titel, 'fqdn': fqdn, 'namen': extra, 'host': pfad,
                              'servername': servername, 'kanonisch': kanonisch,
                              'web': WEB, 'vorgabe': '', 'api': api, 'service': service,
-                             'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN})
+                             'resolver': resolver(), 'tls_pruefen': TLS_PRUEFEN,
+                             'nosniff': NOSNIFF, 'csp': csp(cfg)})
         print(f'  {fqdn:38} {titel}' + (f' (+{len(namen[pfad])} Namen)' if pfad in namen else '')
               + (f' (+{len(umleiten[pfad])} Umleitungen)' if pfad in umleiten else ''))
         if pfad in umleiten:

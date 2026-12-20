@@ -1555,6 +1555,27 @@ lesenden Pfade durch, alles andere gibt 403, auch mit `..` oder `//` davor.
 steht schon in der `nginx.conf` des Pakets). Die Angabe `nginx/1.26.3`, die man
 von außen sieht, kommt vom Proxy auf twin2.
 
+**Daten aus dem Mesh (geprüft am 20.12.2026):** respondd ist nicht
+authentifiziert; jeder im Mesh kann beliebige Antworten schicken, mit fremder
+node_id, beliebigen Texten und Zahlen. Vorher konnte ein einziges Paket yanic
+beenden (Entpacken ohne Grenze, rekursive JSON-Prüfung, nil-Einträge, Panic
+in der Ausgabe an VictoriaMetrics), und eine gefälschte Clientzahl fror den
+Browser-Tab jedes Besuchers ein. Seitdem:
+
+- yanic-Fork `6c9b3de`: entpackt höchstens 1 MiB, keine rekursive Prüfung,
+  kein Panic in der Influx-Ausgabe, NaN/Inf-Felder fallen weg, Tags höchstens
+  256 Byte.
+- yanic-Fork `f61a2bb`: Texte gekürzt, Listen und Maps gedeckelt, Clients
+  höchstens 10000, node_id nur 12 Hexziffern, Zuordnung MAC → Knoten
+  stündlich neu. Die Grenzen liegen weit über den echten Werten.
+- yanic@-Unit: `MemoryHigh=768M`, `MemoryMax=1G` (Betrieb 18 bis 86 MB).
+- meshviewer-Fork `2a1956b`: höchstens 500 Clientkreise je Knoten.
+
+XSS fand die Prüfung nicht: der meshviewer gibt Knotentexte als Text oder
+maskiert aus, Links haben ein festes Schema oder sind kodiert, yanic schreibt
+JSON mit maskiertem `<`, `>`, `&`. Checkmk gibt keine Knotentexte aus,
+`owner` verwirft VictoriaMetrics beim Empfang.
+
 ## Neustart der Maschine
 
 Alles kommt von selbst hoch: Module über `modules-load.d`, acht Tunnel-Units

@@ -76,31 +76,31 @@ def test_meshids_conf_eindeutig():
     assert len(ids) == len(set(ids)) and 'hvb-mesh' in ids
 
 
-# /proc/net/if_inet6 von map6 im Kleinen (Dokumentationspraefix statt der
-# echten): bat-25_hvb im Block 2001:db8:2f00::/48 mit Supernode 07, Domain
-# 0x19; bat-01_vel in einem zweiten Block; Link-local, ULA und ens18 zaehlen nicht.
-INET6 = """20010db82f0007190000000000000001 1a 40 00 80 bat-25_hvb
-fd66666e656664190000000000000001 1a 40 00 80 bat-25_hvb
-fe800000000000000000000000000001 1a 40 20 80 bat-25_hvb
-20010db8aaaa04010000000000000001 05 40 00 80 bat-01_vel
-20010db8bbbb00000000000000000001 02 40 00 80 ens18
-20010db8cccc12190000000000000001 07 40 00 80 bat-ffhh_sued
+# bloecke.conf im Kleinen, mit Dokumentationspraefixen
+BLOECKE = """# Kommentar
+2001:db8:2f00::/48
+
+2001:db8:aaaa::/48   # zweiter Block
 """
 # node_id 0123456789ab: EUI-64 0323:45ff:fe67:89ab
 GUT = '2001:db8:2f00:719:323:45ff:fe67:89ab'
 
 
 @pytest.fixture
-def praefixe(tmp_path):
-    p = tmp_path / 'if_inet6'
-    p.write_text(INET6)
-    return ortung.bat_praefixe(str(p))
+def bloecke(tmp_path):
+    p = tmp_path / 'bloecke.conf'
+    p.write_text(BLOECKE)
+    return ortung.bloecke_lesen(str(p))
 
 
-def test_bat_praefixe(praefixe):
-    eigene, bloecke = praefixe
-    assert {str(n) for n in eigene} == {'2001:db8:2f00:719::/64'}
+def test_bloecke_lesen(bloecke):
     assert {str(n) for n in bloecke} == {'2001:db8:2f00::/48', '2001:db8:aaaa::/48'}
+
+
+def test_bloecke_conf():
+    """Die echte Datei: nur /48 aus dem oeffentlichen Bereich."""
+    netze = ortung.bloecke_lesen(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bloecke.conf'))
+    assert netze and all(n.prefixlen == 48 and n.is_global for n in netze)
 
 
 def test_eui64():
@@ -108,8 +108,8 @@ def test_eui64():
     assert ortung.eui64('deadbeef0001').hex() == 'dcadbefffeef0001'
 
 
-def test_absender_vom_knoten_selbst(praefixe):
-    ortung.absender_pruefen(GUT, '0123456789ab', praefixe)
+def test_absender_vom_knoten_selbst(bloecke):
+    ortung.absender_pruefen(GUT, '0123456789ab', bloecke)
 
 
 @pytest.mark.parametrize('absender,grund', [
@@ -122,30 +122,30 @@ def test_absender_vom_knoten_selbst(praefixe):
     ('2001:db8:2f00:719:323:45ff:fe67:89ac', 'node_id'),               # anderer Knoten
     ('2001:db8:2f00:719::1234', 'node_id'),
 ])
-def test_absender_abgelehnt(praefixe, absender, grund):
+def test_absender_abgelehnt(bloecke, absender, grund):
     with pytest.raises(ortung.Ungueltig, match=grund):
-        ortung.absender_pruefen(absender, '0123456789ab', praefixe)
+        ortung.absender_pruefen(absender, '0123456789ab', bloecke)
 
 
-def test_absender_25er_netz_eines_anderen_supernodes(praefixe):
+def test_absender_25er_netz_eines_anderen_supernodes(bloecke):
     """Wechselt 25_hvb den Supernode, gilt dessen :<sn>19::/64 im bekannten Block."""
-    ortung.absender_pruefen('2001:db8:aaaa:319:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+    ortung.absender_pruefen('2001:db8:aaaa:319:323:45ff:fe67:89ab', '0123456789ab', bloecke)
     with pytest.raises(ortung.Ungueltig):
-        ortung.absender_pruefen('2001:db8:aaaa:318:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+        ortung.absender_pruefen('2001:db8:aaaa:318:323:45ff:fe67:89ab', '0123456789ab', bloecke)
     # Block einer anderen Community: deren 25er-Netz ist nicht 25_hvb
     with pytest.raises(ortung.Ungueltig):
-        ortung.absender_pruefen('2001:db8:cccc:1219:323:45ff:fe67:89ab', '0123456789ab', praefixe)
+        ortung.absender_pruefen('2001:db8:cccc:1219:323:45ff:fe67:89ab', '0123456789ab', bloecke)
 
 
-def test_ohne_praefixe_nimmt_niemand_an():
+def test_ohne_bloecke_nimmt_niemand_an():
     with pytest.raises(ortung.Ungueltig):
-        ortung.absender_pruefen(GUT, '0123456789ab', (set(), set()))
+        ortung.absender_pruefen(GUT, '0123456789ab', set())
 
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    (tmp_path / 'if_inet6').write_text(INET6)
-    monkeypatch.setenv('LOCATOR_INET6', str(tmp_path / 'if_inet6'))
+    (tmp_path / 'bloecke.conf').write_text(BLOECKE)
+    monkeypatch.setenv('LOCATOR_BLOECKE', str(tmp_path / 'bloecke.conf'))
     ablage = tmp_path / 'eingang'
     ablage.mkdir()
     tmp_path = ablage
@@ -594,7 +594,7 @@ def test_manifest_reihen():
 # --- Absturzschutz und Mengengrenze (20.12.2026) ----------------------------
 
 def adresse(nid):
-    """SLAAC-Adresse eines Knotens im 25_hvb-Praefix aus INET6."""
+    """SLAAC-Adresse eines Knotens im 25er-Netz des ersten Blocks."""
     import ipaddress
     return str(ipaddress.IPv6Address(bytes.fromhex('20010db82f000719') + ortung.eui64(nid)))
 

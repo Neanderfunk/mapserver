@@ -107,9 +107,9 @@ for c in $(awk '!/^#/ && NF {print $1}' /etc/karte-en/domains.conf); do
     "$(batctl meshif bat-$c neighbors | tail -n +3 | grep -c .)"
 done
 
-# 3. Adressen: je Instanz eine aus ihrem Präfix, kein Standardweg von ihnen
+# 3. Adressen: je Instanz eine aus dem Präfix in domains.conf, sonst nichts
 ip -6 -br addr show | grep '^bat-'
-ip -6 route show proto ra        # muss leer bleiben
+ip -6 route show | grep "dev bat-" | grep -v ^fe80   # nur diese Präfixe
 ip -6 route show default         # nur die eigene Uplink-Schnittstelle
 
 # 4. Collector
@@ -219,8 +219,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: witten.en.map.freifunk.space'
   http://[::1]/data/meshviewer.json
 ```
 
-**Standardweg zeigt plötzlich in ihr Netz.** Sollte nicht vorkommen, wäre aber
-ernst: dann routet eigener Verkehr durch ihr Mesh. `ip -6 route show proto ra`
+**Eine fremde Route zeigt in ihr Netz.** Sollte nicht vorkommen, wäre aber
+ernst: dann läuft eigener Verkehr durch ihr Mesh. `ip -6 route show`
 und die sysctl-Werte auf den bat-Instanzen prüfen, siehe `hintergrund.md`.
 
 **Gateway oder Verbindung zeigt auf eine Supernode-Instanz, die offline ist
@@ -251,7 +251,8 @@ Tag ab (`sammler/stammdaten-uebernehmen.py`):
   wegfällt. Neue Namen oder site_codes erzeugen yanic- und
   Kartenkonfiguration neu.
 - Neue Domains legt der Abgleich nicht an, verschwundene löscht er nicht.
-  Beides meldet Checkmk (`mapserver-Stammdaten`) als offenen Punkt.
+  Beides meldet Checkmk (`mapserver-Stammdaten`) als offenen Punkt, ebenso
+  einen Adressblock, der in `locator/bloecke.conf` fehlt.
 - Unbrauchbare Stammdaten ändern nichts; die Karte läuft mit dem letzten
   guten Stand (`/var/lib/karte/stammdaten.json`) weiter.
 
@@ -516,7 +517,7 @@ Beide lassen sich von Hand aufrufen und geben ihre Zeilen direkt aus.
 | --- | --- |
 | `mapserver-Tunnel` | eine der acht Instanzen nicht aktiv ist, oder über 20 Neustarts |
 | `mapserver-Sammler` | yanic steht, die Ausgabe altert oder niemand mehr online ist |
-| `mapserver-Abschottung` | eine RA-Route auftaucht, ein Standardweg über bat führt oder Forwarding an ist |
+| `mapserver-Abschottung` | über bat ein anderer Weg führt als Link-Local und das Präfix aus `domains.conf`, eine bat-Schnittstelle RAs annimmt oder Forwarding an ist |
 | `mapserver-Batman` | weniger L2TP-Schnittstellen da sind als Domains |
 | `mapserver-EN-<ort>` | kein Nachbar, keine Originatoren, kein Gateway oder alte Datei |
 | `mapserver-nginx-konfig` | `nginx -t` scheitert; der laufende nginx merkt das erst beim Neustart |
@@ -1481,14 +1482,15 @@ bekommen 403, nichts wird abgelegt.
 - **Nur IPv6.** Über IPv4 käme die Meldung aus dem Heimnetz des Betreibers,
   das lässt sich nicht prüfen. Vom 06. bis 20.12.2026 kamen über IPv4 nur
   Scanner, alle Meldungen und Manifest-Abrufe über IPv6.
-- **Aus dem Präfix von 25_hvb.** Das ist das Präfix, das map6 selbst auf
-  `bat-25_hvb` per RA bekommt. Wechselt 25_hvb den Supernode, gilt auch
-  dessen 25er-Netz. Der Adressplan der Supernodes ist
+- **Aus dem Netz von 25_hvb.** Der Adressplan der Supernodes ist
   `<Block /48>:<Supernode><Domain>::/64`, die Domainnummer steht
-  hexadezimal im letzten Byte der vierten Gruppe (25 = `19`). Als Block
-  zählt jeder, den map6 auf der bat-Schnittstelle einer Neanderfunk-Domain
-  hat (`bat-<NN>_…`), nicht die anderer Communities. Ohne globale Adresse
-  dort (RA aus) nimmt die Annahme nichts an.
+  hexadezimal im letzten Byte der vierten Gruppe (25 = `19`). Ein Wechsel
+  des Supernodes ändert daran nichts. Die Blöcke stehen in
+  `locator/bloecke.conf`. Kommt ein Supernode mit neuem Block dazu, meldet
+  der tägliche Stammdaten-Abgleich das als offenen Punkt (WARN); bis zum
+  Eintrag bekommen Knoten hinter ihm 403. Bis 22.12.2026 kamen die Blöcke von
+  den bat-Schnittstellen auf map6, also aus Router Advertisements, und die
+  kann jeder im Mesh fälschen.
 - **Hinten die EUI-64 der node_id.** Gluon gibt br-client die primäre MAC,
   die SLAAC-Adresse endet also auf die node_id, mit `ff:fe` in der Mitte und
   gekipptem Bit 0x02 im ersten Byte. Am 20.12.2026 traf das auf alle 9
@@ -1646,6 +1648,11 @@ beenden (Entpacken ohne Grenze, rekursive JSON-Prüfung, nil-Einträge, Panic
 in der Ausgabe an VictoriaMetrics), und eine gefälschte Clientzahl fror den
 Browser-Tab jedes Besuchers ein. Seitdem:
 
+- Seit 22.12.2026: Als Altgerät gilt auf der Karte nur, was in `ALTGERAETE`
+  steht (`web/konfig-erzeugen.py`); vorher reichte ein Knoten mit gefälschter
+  `_EOL`-Domain, um ein Modell überall zu markieren. Router Advertisements
+  aus dem Mesh nimmt die VM nicht mehr an, siehe
+  [hintergrund.md](hintergrund.md).
 - yanic-Fork `6c9b3de`: entpackt höchstens 1 MiB, keine rekursive Prüfung,
   kein Panic in der Influx-Ausgabe, NaN/Inf-Felder fallen weg, Tags höchstens
   256 Byte.

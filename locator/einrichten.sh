@@ -25,7 +25,7 @@ install -d -m 0700 -o root -g root /etc/locator
 id locator >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin locator
 
 install -d -m 0755 "$LIB"
-install -m 0644 "$HIER/ortung.py" "$HIER/meshids.conf" "$LIB/"
+install -m 0644 "$HIER/ortung.py" "$HIER/meshids.conf" "$HIER/bloecke.conf" "$LIB/"
 install -m 0755 "$HIER/annahme.py" "$HIER/auswertung.py" "$HIER/manifest.py" \
 	"$HIER/orten.py" "$HIER/flaechen.py" "$LIB/"
 printf '#!/bin/sh\nexec /usr/bin/python3 %s/auswertung.py "$@"\n' "$LIB" > /usr/local/sbin/locator-auswertung

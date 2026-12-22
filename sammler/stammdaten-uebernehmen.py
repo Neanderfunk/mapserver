@@ -34,7 +34,9 @@ Liefert die Quelle Unsinn (kaputtes JSON, falsches Schema, unplausible Werte),
 bleibt alles beim letzten guten Stand.
 """
 import argparse
+import collections
 import datetime
+import ipaddress
 import json
 import os
 import re
@@ -50,12 +52,15 @@ SITECODES = '/etc/karte-en/sitecodes.conf'
 ZWISCHEN = '/var/lib/karte/stammdaten.json'
 STAND = '/var/lib/karte/stammdaten-stand.json'
 COMMUNITY = 'neander'
+KNOTEN = '/var/www/karte-en/sites/neander/alle/data/{code}/nodes.json'
+BLOECKE = '/usr/local/lib/locator/bloecke.conf'
 HOST = 'map.freifunk.space'
 
 FELDER = ('community', 'code', 'ordner', 'port', 'id', 'host', 'mtu', 'broker',
           'prefix6', 'prefix4', 'name')
 
 CODE = re.compile(r'^\d\d_[a-z0-9]+$')
+OEFFENTLICH = ipaddress.ip_network('2000::/3')
 SITE = re.compile(r'^[A-Za-z0-9_-]+$')
 RECHNER = re.compile(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$')
 ULA = re.compile(r'^[0-9a-f:]+/\d{1,3}$')
@@ -70,6 +75,44 @@ SITE_KOPF = """\
 #
 # code        site_codes (Komma)
 """
+
+
+def neue_bloecke(codes, knoten=KNOTEN, bloecke=BLOECKE):
+    """Adressbloecke (/48), aus denen die Mehrheit der Knoten einer Domain
+    ihre oeffentliche Adresse hat, die aber nicht in bloecke.conf des
+    Ortungsdienstes stehen: {Block: [Domains]}. Nur ein Hinweis, die Adressen
+    melden die Knoten selbst."""
+    try:
+        with open(bloecke, encoding='utf-8') as f:
+            bekannt = {ipaddress.ip_network(z.split('#', 1)[0].strip())
+                       for z in f if z.split('#', 1)[0].strip()}
+    except (OSError, ValueError):
+        return {}
+    neu = {}
+    for code in codes:
+        stimmen = collections.Counter()
+        try:
+            with open(knoten.format(code=code), encoding='utf-8') as f:
+                liste = json.load(f).get('nodes') or []
+        except (OSError, ValueError):
+            continue
+        for n in liste:
+            if not (n.get('flags') or {}).get('online'):
+                continue
+            netze = set()
+            for a in ((n.get('nodeinfo') or {}).get('network') or {}).get('addresses') or []:
+                try:
+                    x = ipaddress.IPv6Address(a)
+                except ValueError:
+                    continue
+                if x in OEFFENTLICH:
+                    netze.add(ipaddress.ip_network((x, 48), strict=False))
+            stimmen.update(netze)
+        if stimmen:
+            netz, zahl = stimmen.most_common(1)[0]
+            if zahl >= 3 and netz not in bekannt:
+                neu.setdefault(str(netz), []).append(code)
+    return neu
 
 
 class Unsinn(Exception):
@@ -266,6 +309,8 @@ def main():
              for c in sorted(set(soll) - vorhanden)]
     offen += [f'Domain {c} fehlt in den Stammdaten, Zeile steht noch'
               for c in sorted(vorhanden - set(soll))]
+    offen += [f'Adressblock {b} ({", ".join(c)}) fehlt in locator/bloecke.conf'
+              for b, c in sorted(neue_bloecke(sorted(soll)).items())]
 
     print(f'Stammdaten {quelle[:19]}: {len(soll)} Domains, '
           f'{len(aenderungen)} Aenderungen in domains.conf, '

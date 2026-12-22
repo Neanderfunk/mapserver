@@ -29,43 +29,41 @@ Diese Liste ist der Kern des Projekts, nicht Beiwerk:
   auf sich, den er nicht bedienen will. Das waere aus dem Mitlesen ein
   Eingriff.
 - **Keine Clients, keine Bridge, kein DHCP, kein Forwarding.**
-- **Keine Adresse aus ihrem Praefix von Hand.** Wir nehmen nur, was ihr
-  Router Advertisement anbietet, und respondd braucht ohnehin nur Link-Local.
+- **Nur eine Adresse in ihrem Praefix**, und zwar die, die SLAAC aus unserer
+  festen MAC bilden wuerde. Der Hook setzt sie aus `domains.conf`. Fuer
+  unsere eigenen Fragen reicht Link-Local, gebraucht wird sie nur zum
+  Antworten: die Sammler von Hamburg und Nord fragen mit globaler Adresse.
 - **Keine Router aus ihren RAs.** Siehe unten, das ist der heikelste Punkt.
 - **Erkennbar bleiben.** Feste, lokal verwaltete MACs und ein sprechender
   Name am Broker (`map-neanderfunk-<code>`). Wer bei ihnen in `batctl o` oder
   ins Brokerlog sieht, soll uns zuordnen koennen.
 
-## Praefixe ja, Router nein
+## Keine Router Advertisements
 
-Der gefaehrlichste Fehler waere, aus ihren Router Advertisements einen
-Standardweg zu uebernehmen. Dann liefe eigener Verkehr der VM in ihr Netz
-hinaus, im schlimmsten Fall die acht Tunnel selbst, und man haette eine
-Schleife, die schwer zu finden ist.
+Der gefaehrlichste Fehler waere, aus ihren Router Advertisements einen Weg zu
+uebernehmen. Dann liefe eigener Verkehr der VM in ihr Netz hinaus, im
+schlimmsten Fall die Tunnel selbst, und man haette eine Schleife, die schwer
+zu finden ist.
 
-Der Hook setzt deshalb je bat-Instanz:
+Der Hook setzt deshalb je bat-Instanz `accept_ra`, `accept_ra_pinfo`,
+`accept_ra_defrtr`, `autoconf`, `accept_redirects` und `forwarding` auf 0,
+solange die Schnittstelle noch `down` ist. Sonst verarbeitet der Kernel das
+erste RA noch mit den Vorgabewerten.
 
-```
-accept_ra                     1    Praefix nehmen
-accept_ra_pinfo               1
-autoconf                      1
-accept_ra_defrtr              0    kein Standardweg
-accept_ra_rt_info_max_plen    0    keine Route-Information-Optionen
-accept_ra_rtr_pref            0    keine Router-Praeferenz
-accept_ra_mtu                 0
-use_tempaddr                  0    stabile Adresse statt Privacy-Wechsel
-forwarding                    0
-```
+Bis 22.12.2026 galt "Praefix ja, Router nein" (`accept_ra_pinfo` 1). Das
+schuetzt nicht: Zu jedem Praefix aus einem RA legt der Kernel auch eine Route
+an, und wie gross es ist, prueft er nicht. Mit einem gefaelschten RA fuer
+`2000::/3` konnte jeder in irgendeinem der Netze den ganzen IPv6-Verkehr der
+VM auf sich ziehen. Nachgestellt im Labor, `tunnel/test_hook.py` prueft es
+seitdem mit; auf der VM selbst standen nur die erwarteten /64.
 
-**Die Reihenfolge ist Teil der Sicherheit.** Erst die Verbote setzen, dann
-`accept_ra` einschalten, und all das, solange die Schnittstelle noch `down`
-ist. Sonst verarbeitet der Kernel das erste RA noch mit den Vorgabewerten, und
-fuer ein paar Sekunden steht ein fremder Standardweg im System.
+Gegenprobe im Betrieb (Checkmk `mapserver-Abschottung`): ueber bat fuehren nur
+`fe80::/64` und das Praefix aus `domains.conf`, `ip -6 route show default`
+nennt nur die eigene Uplink-Schnittstelle. `ip -6 route show proto ra` allein
+reicht nicht, die Route zu einem Praefix aus einem RA steht als
+`proto kernel` da.
 
-Gegenprobe im Betrieb: `ip -6 route show proto ra` muss leer bleiben, und
-`ip -6 route show default` darf nur die eigene Uplink-Schnittstelle nennen.
-
-Nicht global loesen: `net.ipv6.conf.default.accept_ra_defrtr = 0` wuerde beim
+Nicht global loesen: `net.ipv6.conf.default.accept_ra = 0` wuerde beim
 naechsten Start auch die Uplink-Schnittstelle treffen koennen, je nach
 Reihenfolge, und die VM waere ohne Standardweg. Per Schnittstelle im Hook ist
 umstaendlicher und richtig.

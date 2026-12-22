@@ -37,7 +37,7 @@ import ortung  # noqa: E402
 ABLAGE = os.environ.get('LOCATOR_ABLAGE', '/var/lib/locator/eingang')
 ADRESSE = os.environ.get('LOCATOR_ADRESSE', '127.0.0.1')
 PORT = int(os.environ.get('LOCATOR_PORT', '8781'))
-INET6 = os.environ.get('LOCATOR_INET6', '/proc/net/if_inet6')
+BLOECKE = os.environ.get('LOCATOR_BLOECKE', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bloecke.conf'))
 ABSENDER = 'X-Locator-Absender'   # setzt nginx (nginx-locator.conf)
 MAX_JE_KNOTEN = int(os.environ.get('LOCATOR_MAX_JE_KNOTEN', '24'))
 MAX_JE_TAG = int(os.environ.get('LOCATOR_MAX_JE_TAG', '500'))
@@ -95,19 +95,19 @@ class Annahme(BaseHTTPRequestHandler):
         roh = self.rfile.read(laenge)
         absender = self.headers.get(ABSENDER, '')
         try:
-            praefixe = ortung.bat_praefixe(INET6)
-            ortung.absender_pruefen(absender, None, praefixe)
+            bloecke = ortung.bloecke_lesen(BLOECKE)
+            ortung.absender_pruefen(absender, None, bloecke)
         except ortung.Ungueltig as e:
             return self.antwort(403, {'fehler': str(e)})
-        except OSError:
-            return self.antwort(503, {'fehler': 'Praefixe nicht lesbar'})
+        except (OSError, ValueError):
+            return self.antwort(503, {'fehler': 'bloecke.conf nicht lesbar'})
         try:
             meldung = ortung.laden(roh)
             netze = ortung.pruefen(meldung)
         except (ValueError, RecursionError) as e:   # Ungueltig ist ein ValueError
             return self.antwort(400, {'fehler': str(e)[:200]})
         try:
-            ortung.absender_pruefen(absender, meldung['node_id'], praefixe)
+            ortung.absender_pruefen(absender, meldung['node_id'], bloecke)
         except ortung.Ungueltig as e:
             return self.antwort(403, {'fehler': str(e)})
         try:

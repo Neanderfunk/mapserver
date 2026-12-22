@@ -187,25 +187,36 @@ fi
 echo "$zustand mapserver-Sammler alter_s=$alter;180;600|knoten=$ges|knoten_online=$on;50:;1: $text"
 
 # --- Abschottung -------------------------------------------------------------
-# Drei Zusicherungen, jede einzeln pruefbar:
+# Fuenf Zusicherungen, jede einzeln pruefbar:
 #   1. aus ihren Router Advertisements ist kein Weg uebernommen worden
 #   2. kein Standardweg zeigt in eine bat-Instanz
 #   3. auf keiner bat-Instanz ist Forwarding an
+#   4. keine bat-Instanz nimmt Router Advertisements an
+#   5. ueber bat fuehren nur Link-Local und das Praefix aus domains.conf.
+#      Punkt 1 reicht dafuer nicht: die Route zu einem Praefix aus einem RA
+#      steht als "proto kernel" da, nicht als "proto ra" (22.12.2026).
 ra=$(ip -6 route show proto ra 2>/dev/null | grep -c .)
 standard=$(ip -6 route show default 2>/dev/null | grep -c 'dev bat-')
-weiter=0
+fremd=$(ip -6 route show 2>/dev/null | awk -v konf="$KONF" '
+    BEGIN { while ((getline z < konf) > 0) if (z !~ /^[ \t]*#/ && split(z, t) >= 9) soll["bat-" t[2]] = t[9] }
+    { for (i = 1; i < NF; i++)
+        if ($i == "dev" && $(i + 1) ~ /^bat-/ && $1 != "fe80::/64" && $1 != soll[$(i + 1)]) n++ }
+    END { print n + 0 }')
+weiter=0 ra_an=0
 for c in $codes; do
     f=/proc/sys/net/ipv6/conf/bat-$c/forwarding
-    [ -r "$f" ] && [ "$(cat "$f")" != 0 ] && weiter=$((weiter + 1))
+    [ -r "$f" ] && read -r w < "$f" && [ "$w" != 0 ] && weiter=$((weiter + 1))
+    f=/proc/sys/net/ipv6/conf/bat-$c/accept_ra
+    [ -r "$f" ] && read -r w < "$f" && [ "$w" != 0 ] && ra_an=$((ra_an + 1))
 done
-if [ $((ra + standard + weiter)) -gt 0 ]; then
+if [ $((ra + standard + weiter + fremd + ra_an)) -gt 0 ]; then
     zustand=2
-    text="RA-Routen $ra, Standardwege ueber bat $standard, Forwarding an $weiter"
+    text="RA-Routen $ra, Standardwege ueber bat $standard, Forwarding an $weiter, unerwartete Routen ueber bat $fremd, RA angenommen auf $ra_an"
 else
     zustand=0
-    text="keine Route aus ihren RAs, kein Standardweg ueber bat, kein Forwarding"
+    text="keine fremde Route und kein Standardweg ueber bat, keine RAs, kein Forwarding"
 fi
-echo "$zustand mapserver-Abschottung ra_routen=$ra;1;1|standardweg_bat=$standard;1;1|forwarding_an=$weiter;1;1 $text"
+echo "$zustand mapserver-Abschottung ra_routen=$ra;1;1|standardweg_bat=$standard;1;1|forwarding_an=$weiter;1;1|fremde_routen=$fremd;1;1|ra_an=$ra_an;1;1 $text"
 
 # --- Stammdaten --------------------------------------------------------------
 # Taeglicher Abgleich mit den Stammdaten der Supernodes (karte-stammdaten,
@@ -366,9 +377,11 @@ done
 # --- Knotensuche ---------------------------------------------------------------
 # https://karte.neanderfunk.de/nf/lookup (sammler/knotensuche.py) auf dem
 # Adressbuch. Geprueft ueber nginx mit einer node_id aus targets.json, also
-# Dienst, Proxy und Datei zusammen.
+# Dienst, Proxy und Datei zusammen. Nur eine wohlgeformte node_id: sie kommt
+# vom Knoten, und die Suche weist jede andere mit 400 ab. Bis 22.12.2026 nahm
+# der Check die erste, ein einziger Knoten mit Unsinn darin haette CRIT gemacht.
 if systemctl is-enabled -q karte-knotensuche 2>/dev/null; then
-    nid=$(python3 -c "import json,sys; print(next(iter(json.load(open(sys.argv[1]))['nodes'])))" "$WEB/api/neander/targets.json" 2>/dev/null)
+    nid=$(python3 -c "import json,re,sys; print(next(i for i in json.load(open(sys.argv[1]))['nodes'] if re.fullmatch('[0-9a-f]{12}', i)))" "$WEB/api/neander/targets.json" 2>/dev/null)
     code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H 'Host: karte.neanderfunk.de' \
         "http://127.0.0.1/nf/lookup?node_id=$nid" 2>/dev/null)
     if [ "$code" = 200 ]; then echo "0 mapserver-knotensuche - /nf/lookup antwortet"

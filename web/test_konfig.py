@@ -355,3 +355,17 @@ def test_rahmen_vorgabe_je_community(tmp_path):
     assert konfig.rahmen(str(datei)) == [[51.52, 7.05], [51.20, 7.55]]
     (nord, west), (sued, ost) = hh
     assert nord > sued and ost > west and 53 < sued < nord < 54 and 9.5 < west < ost < 10.5
+
+
+def test_altgeraete_nur_aus_der_liste(tmp_path):
+    """Domain und Modell meldet der Knoten selbst; eine gefaelschte
+    _EOL-Domain darf kein aktuelles Modell zum Altgeraet machen."""
+    datei = tmp_path / 'meshviewer.json'
+    datei.write_text(json.dumps({'nodes': [
+        {'domain': '04_hld_EOL', 'model': 'Cudy WR3000 v1'},
+        {'domain': '04_hld_EOL', 'model': 'TP-Link TL-WR841N/ND v9'},
+        {'domain': '04_hld', 'model': 'Cudy M3000 v1'}]}))
+    eol = konfig.hinweise(str(datei))[0]['models']
+    assert eol == sorted(konfig.ALTGERAETE)
+    assert konfig.eol_unbekannt(str(datei)) == ['Cudy WR3000 v1']
+    assert konfig.eol_unbekannt(str(tmp_path / 'fehlt.json')) == []

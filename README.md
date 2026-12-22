@@ -76,7 +76,7 @@ Die Forks tragen je Funktion einen Commit auf einem Upstream-Stand, erklärt in
 In fremden Netzen sind wir ein Knoten, der fragt, und sonst nichts:
 
 - kein `gw_mode`, keine Clients, kein DHCP, kein Forwarding,
-- keine Adresse aus ihren Präfixen, Link-Local genügt für respondd,
+- nur eine feste Adresse aus ihrem Präfix, um ihren Sammlern zu antworten,
 - `accept_ra` und `autoconf` aus, damit uns ihre Gateways nichts zuweisen,
 - feste, lokal verwaltete MACs und ein sprechender Name am Broker
   (`map-neanderfunk-<code>`), damit wir zuzuordnen sind,

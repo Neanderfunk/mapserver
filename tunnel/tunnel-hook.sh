@@ -9,11 +9,12 @@
 #   - keine Bridge, kein DHCP, keine Clients,
 #   - forwarding aus und gw_mode off, sonst zoegen wir Verkehr auf uns,
 #     den wir gar nicht bedienen wollen,
-#   - aus ihren Router Advertisements nehmen wir das Praefix, aber keine
-#     Router: kein Standardweg, keine Route-Information-Optionen, keine
-#     Router-Praeferenz. Sonst koennte eigener Verkehr dieser VM, im
-#     schlimmsten Fall die Tunnel selbst, in ihr Netz hinauslaufen
-#     (adorfer 20.09.2026).
+#   - Router Advertisements nehmen wir nicht an, weder Router noch Praefix.
+#     Sonst koennte eigener Verkehr dieser VM, im schlimmsten Fall die Tunnel
+#     selbst, in ihr Netz hinauslaufen (adorfer 20.09.2026). Bis 22.12.2026
+#     nahmen wir das Praefix; ein RA darf aber jeder im Mesh schicken, und das
+#     Praefix darin darf beliebig gross sein. Die Adresse, die daraus
+#     entstand, setzen wir jetzt selbst, mit dem Praefix aus domains.conf.
 set -e
 
 HOOK="$1"
@@ -29,6 +30,7 @@ if [ -z "$zeile" ]; then
 fi
 ID=$(echo "$zeile" | awk '{ print $5 }')
 MTU=$(echo "$zeile" | awk '{ print $7 }')
+PREFIX6=$(echo "$zeile" | awk '{ print $9 }')
 
 # Feste, lokal verwaltete MACs: 02 = locally administered, 45:4e = "EN" in
 # ASCII. Die MAC der L2TP-Schnittstelle ist unsere Originator-Adresse in ihrem
@@ -70,6 +72,24 @@ fremde_linklocal_weg() {
 	done
 }
 
+# Unsere Adresse im Praefix der Domain, dieselbe, die SLAAC bilden wuerde
+# (EUI-64 der festen MAC), und sonst keine. Gebraucht wird sie, um Sammlern zu
+# antworten, die mit globaler Adresse fragen: Hamburg und Nord tun das
+# (22.12.2026), ohne sie waeren wir auf deren Karten verschwunden.
+# Alles andere Globale auf der Schnittstelle kommt weg, auch Routen, die ein
+# RA hinterlassen hat.
+feste_adresse() {
+	ip -6 addr flush dev "$BAT" scope global 2>/dev/null || true
+	ip -6 route show dev "$BAT" 2>/dev/null | awk '$1 !~ /^(fe80:|ff)/ { print $1 }' | while read -r r; do
+		ip -6 route del "$r" dev "$BAT" 2>/dev/null || true
+	done
+	case "$PREFIX6" in *::/64) ;; *) return 0 ;; esac
+	p=${PREFIX6%::/64}
+	while [ "$(echo "$p" | tr -cd : | wc -c)" -lt 3 ]; do p="$p:0"; done
+	ip -6 addr add "$p:$(linklocal "$MAC_BAT" | sed 's/^fe80:://')/64" dev "$BAT" ||
+		logger -t karte-en "$CODE: feste Adresse aus $PREFIX6 nicht gesetzt"
+}
+
 case "$HOOK" in
 session.up)
 	ip link set dev "$IF" down
@@ -94,19 +114,21 @@ session.up)
 		ip link set dev "$BAT" down 2>/dev/null || true
 		ip link set dev "$BAT" address "$MAC_BAT"
 	fi
-	# Praefix ja, Router nein. Reihenfolge zaehlt: erst die Verbote, dann
-	# accept_ra einschalten, sonst verarbeiten wir das erste RA noch mit
-	# den Vorgabewerten.
+	# Keine RAs, keine Redirects. Vor dem "up", sonst verarbeiten wir das
+	# erste RA noch mit den Vorgabewerten. Die einzelnen Verbote bleiben fuer
+	# den Fall, dass accept_ra doch einmal jemand einschaltet.
+	setze "net/ipv6/conf/$BAT/accept_ra" 0
 	setze "net/ipv6/conf/$BAT/forwarding" 0
 	setze "net/ipv6/conf/$BAT/accept_ra_defrtr" 0
 	setze "net/ipv6/conf/$BAT/accept_ra_rt_info_max_plen" 0
 	setze "net/ipv6/conf/$BAT/accept_ra_rtr_pref" 0
 	setze "net/ipv6/conf/$BAT/accept_ra_mtu" 0
 	setze "net/ipv6/conf/$BAT/use_tempaddr" 0
-	setze "net/ipv6/conf/$BAT/accept_ra_pinfo" 1
-	setze "net/ipv6/conf/$BAT/autoconf" 1
-	setze "net/ipv6/conf/$BAT/accept_ra" 1
+	setze "net/ipv6/conf/$BAT/accept_ra_pinfo" 0
+	setze "net/ipv6/conf/$BAT/autoconf" 0
+	setze "net/ipv6/conf/$BAT/accept_redirects" 0
 	ip link set dev "$BAT" up
+	feste_adresse
 	fremde_linklocal_weg "$BAT" "$MAC_BAT"
 	logger -t karte-en "$CODE: $IF an $BAT, Originator $MAC_IF"
 	;;

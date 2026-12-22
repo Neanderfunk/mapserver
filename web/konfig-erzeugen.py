@@ -219,16 +219,17 @@ def rahmen(datei, rand=0.02, vorgabe=None):
             [round(min(lat) - rand, 4), round(max(lon) + rand, 4)]]
 
 
-# Geraete mit 4 MB Flash und 32 MB RAM. Sie laufen bei uns auf den
-# _EOL-Domains, das ist die verlaessliche Quelle: was dort steht, hat unsere
-# Firmware selbst als Altgeraet einsortiert. Die Liste unten ist nur der
-# Anfangsbestand vom 22.09.2026, damit die Warnung auch dann steht, wenn
-# gerade kein Geraet eines Typs online ist; altgeraete() ergaenzt sie um das,
-# was in den Daten wirklich auftaucht.
+# Geraete mit 4 MB Flash und 32 MB RAM; bei uns laufen sie auf den
+# _EOL-Domains. Bis 22.12.2026 ergaenzte altgeraete() die Liste um jedes
+# Modell, das in den Daten auf einer _EOL-Domain auftauchte. Domain und Modell
+# meldet aber der Knoten selbst: eine einzige gefaelschte Antwort haette ein
+# aktuelles Modell auf der ganzen Karte als Altgeraet markiert. Jetzt zaehlt
+# nur die Liste; am 22.12.2026 standen genau diese 19 Modelle auf
+# _EOL-Domains. Taucht dort ein weiteres auf, nennt es der Lauf im Journal
+# (karte-konfig), eingetragen wird es von Hand.
 #
 # meshviewer bringt eine eigene Liste mit (config_default.ts, eol), die 18
-# unserer 19 Modelle kennt, aber nicht "Ubiquiti UniFi". Unsere eigenen Daten
-# sind genauer als eine gepflegte Fremdliste.
+# dieser 19 Modelle kennt, aber nicht "Ubiquiti UniFi".
 ALTGERAETE = [
     'TP-Link TL-WA801N/ND v2', 'TP-Link TL-WA850RE v1', 'TP-Link TL-WA860RE v1',
     'TP-Link TL-WA901N/ND v3', 'TP-Link TL-WR1043N/ND v1',
@@ -455,7 +456,7 @@ def hinweise(datei):
     """modelHints fuer den Fork, in der Rangfolge: der erste Treffer gibt
     die Farbe des Kastens."""
     return [
-        {'models': altgeraete(datei), 'text': ALTGERAETE_TEXT,
+        {'models': sorted(ALTGERAETE), 'text': ALTGERAETE_TEXT,
          'short': ALTGERAETE_KURZ, 'className': 'eol'},
         {'models': gekuerzt(datei), 'text': GEKUERZT_TEXT,
          'short': GEKUERZT_KURZ, 'className': 'deprecated'},
@@ -695,17 +696,16 @@ def diagramme():
             for d in DIAGRAMME]
 
 
-def altgeraete(datei):
-    """Modelle, die in den Daten auf einer _EOL-Domain stehen."""
-    gefunden = set(ALTGERAETE)
+def eol_unbekannt(datei):
+    """Modelle auf einer _EOL-Domain, die nicht in ALTGERAETE stehen. Nur zum
+    Nachsehen: beide Angaben kommen vom Knoten und sind faelschbar."""
     try:
         with open(datei, encoding='utf-8') as f:
-            for k in json.load(f).get('nodes', []):
-                if (k.get('domain') or '').endswith('_EOL') and k.get('model'):
-                    gefunden.add(k['model'])
+            knoten = json.load(f).get('nodes', [])
     except (OSError, ValueError):
-        pass
-    return sorted(gefunden)
+        return []
+    return sorted({k['model'] for k in knoten
+                   if (k.get('domain') or '').endswith('_EOL') and k.get('model')} - set(ALTGERAETE))
 
 
 def konfig(titel, pfad, alle):
@@ -722,7 +722,7 @@ def konfig(titel, pfad, alle):
             # aus. eol und deprecated bleiben fuer den Reiter Statistik
             # ("Veralterungsstatus").
             'deprecation_enabled': False,
-            'eol': altgeraete(daten), 'deprecated': gekuerzt(daten),
+            'eol': sorted(ALTGERAETE), 'deprecated': gekuerzt(daten),
             'modelHints': hinweise(daten),
             'prometheus': {'url': ZEITREIHE_URL}, 'nodeCharts': diagramme(), 'linkCharts': verbindungsdiagramme(),
             'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
@@ -1413,6 +1413,9 @@ def main():
         # setzt das Einrichtungsskript danach auf yanic:www-data.
         os.makedirs(f'{verz}/data', exist_ok=True)
         cfg = konfig(titel, pfad, seine)
+        if pfad == 'neander/alle':
+            for m in eol_unbekannt(f'{verz}/data/meshviewer.json')[:10]:
+                print(f'  Modell auf _EOL-Domain, nicht in ALTGERAETE: {ascii(m)[:80]}')
         with open(f'{verz}/config.json', 'w', encoding='utf-8') as f:
             json.dump(cfg, f, ensure_ascii=False, indent=1)
         api = API % {'web': WEB, 'community': g, 'nosniff': NOSNIFF} if ort == 'alle' else ''

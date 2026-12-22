@@ -21,6 +21,7 @@ Skript einen eigenen Bestand in /var/lib/karte/adressbuch/<community>.json.
 import datetime
 import json
 import os
+import re
 import sys
 
 WEB = '/var/www/karte-en/sites'
@@ -92,7 +93,8 @@ def main():
     for n in daten.get('nodes') or []:
         ni = n.get('nodeinfo') or {}
         nid = ni.get('node_id')
-        if not nid:
+        # Kommt vom Knoten; was hier hineingeraet, bleibt fuer immer stehen
+        if not re.fullmatch('[0-9a-f]{12}', nid or ''):
             continue
         sc = (ni.get('system') or {}).get('site_code')
         dc = (ni.get('system') or {}).get('domain_code')

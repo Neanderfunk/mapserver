@@ -1794,7 +1794,7 @@ systemctl restart yanic@neander
 Keine alten Binaries daneben aufheben: zurück geht es mit einem Bau des
 vorigen Commits, und die VM wird auf dem PBS gesichert. Dasselbe gilt für
 Kopien der Konfiguration vor einer Änderung; nach der Prüfung löschen
-(22.12.2026: rund 110 MB davon entfernt).
+(22.12.2026: rund 130 MB davon entfernt).
 
 Die übrigen Instanzen nehmen die neue Fassung bei ihrem nächsten Neustart.
 Neue Felder brauchen in VictoriaMetrics ein bis zwei Minuten, bis sie in

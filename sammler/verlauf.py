@@ -49,6 +49,12 @@ def batctl(iface, was):
 
 
 def aus_datei(pfad, jetzt):
+    """(Knoten, davon online, Alter der juengsten Sichtung in Minuten) aus der
+    nodes.json einer Domain. Die schreibt yanic fuer jede Domain, mit oder ohne
+    Ortskarte. Bis 22.12.2026 stand hier die meshviewer.json der Ortskarte: ohne
+    Ortskarten blieben die Zahlen stehen (neander seit 04.11.2026) oder auf 0
+    (wupper, hamburg, ffnord, troisdorf von Anfang an).
+    """
     try:
         d = json.load(open(pfad, encoding='utf-8'))
     except (OSError, ValueError):
@@ -61,7 +67,7 @@ def aus_datei(pfad, jetzt):
             alt = int((jetzt - datetime.datetime.fromisoformat(max(ls))).total_seconds() // 60)
         except ValueError:
             alt = ''
-    return len(n), sum(1 for x in n if x.get('is_online')), alt
+    return len(n), sum(1 for x in n if (x.get('flags') or {}).get('online')), alt
 
 
 def aufraeumen(pfad):
@@ -90,7 +96,7 @@ def main():
             s.writerow(SPALTEN)
         for comm, code, host in domains():
             iface = f'bat-{code}'
-            ges, on, alt = aus_datei(f'{WEB}/{comm}/{host}/data/meshviewer.json', jetzt)
+            ges, on, alt = aus_datei(f'{WEB}/{comm}/alle/data/{code}/nodes.json', jetzt)
             s.writerow([jetzt.isoformat(timespec='seconds'), comm, code, host,
                         batctl(iface, 'originators'), batctl(iface, 'neighbors'),
                         batctl(iface, 'gwl'), ges, on, alt])

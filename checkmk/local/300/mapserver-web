@@ -2,8 +2,8 @@
 #/usr/lib/check_mk_agent/local/300/mapserver-web
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# Verzoegerter Teil des Kartenserver-Checks: neun Karten mal zwei Abrufe sind
-# achtzehn HTTP-Anfragen, das muss nicht jede Minute sein. Die Konvention mit
+# Verzoegerter Teil des Kartenserver-Checks: je Karte zwei Abrufe, zusammen
+# rund dreissig HTTP-Anfragen, das muss nicht jede Minute sein. Die Konvention mit
 # dem Unterverzeichnis nach Sekunden kommt aus Adorfer/check_mk/mapsrv.
 #
 # Geprueft wird gegen ::1 mit gesetztem Host, also ohne den Proxy davor:
@@ -16,6 +16,7 @@ KONF=${KARTE_EN_KONF:-/etc/karte-en/domains.conf}
 STANDBY=${KARTE_EN_STANDBY:-/etc/karte-en/standby.conf}
 SUFFIX=${KARTE_BASIS:-map.freifunk.space}
 NAMEN=${KARTE_EN_NAMEN:-/etc/karte-en/namen.conf}
+YANIC=${KARTE_EN_YANIC:-/etc}
 
 if [ ! -r "$KONF" ]; then
     echo "3 mapserver-Web - $KONF nicht lesbar"
@@ -59,7 +60,16 @@ pruefe_host() {
     done
 }
 
-# Je Community eine Gesamtkarte und je Domain eine Ortskarte.
+# Hat die Domain eine Ortskarte? Massgeblich ist, ob yanic ihre Daten
+# schreiben soll. Bis 22.12.2026 erwartete der Check sie fuer jede Domain und
+# stand fuer Communities ohne Ortskarten (ORTSKARTEN_AUS) dauerhaft auf CRIT.
+# Fehlt die Konfiguration, wird die Karte erwartet: lieber ein Alarm zu viel.
+hat_ortskarte() {
+    [ -r "$YANIC/yanic-$1.conf" ] || return 0
+    grep -q "/sites/$1/$2/data/meshviewer.json\"" "$YANIC/yanic-$1.conf"
+}
+
+# Je Community eine Gesamtkarte, dazu je Domain eine Ortskarte, wo es sie gibt.
 for g in $(awk '!/^#/ && NF { print $1 }' "$KONF" | sort -u); do
     if im_standby "$g"; then
         pruefe_umleitung "$g.$SUFFIX"
@@ -79,7 +89,7 @@ for g in $(awk '!/^#/ && NF { print $1 }' "$KONF" | sort -u); do
     fi
     pruefe_host "$g.$SUFFIX"
     for h in $(awk -v g="$g" '!/^#/ && NF && $1 == g { print $6 }' "$KONF"); do
-        pruefe_host "$h.$g.$SUFFIX"
+        hat_ortskarte "$g" "$h" && pruefe_host "$h.$g.$SUFFIX"
     done
 done
 

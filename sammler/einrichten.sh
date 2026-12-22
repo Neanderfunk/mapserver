@@ -40,10 +40,6 @@ git -C "$BAU" clean -fdq
 echo "== Benutzer und Verzeichnisse =="
 id -u yanic >/dev/null 2>&1 || useradd --system --home-dir /var/lib/yanic --shell /usr/sbin/nologin yanic
 install -d -m 0755 -o yanic -g www-data /var/lib/yanic "$WEB"
-hosts="alle $(awk '!/^#/ && NF { print $5 }' /etc/karte-en/domains.conf)"
-for h in $hosts; do
-	install -d -m 0755 -o yanic -g www-data "$WEB/$h" "$WEB/$h/data"
-done
 
 echo "== Konfiguration und Dienste, je Community einer =="
 install -m 0755 "$HIER/yanic-conf.py" /usr/local/sbin/karte-en-yanic-conf
@@ -96,6 +92,10 @@ communities=$(awk -v r=" $ruhend" '!/^#/ && NF && index(r, " " $1 " ") == 0 { pr
 for g in $communities; do
 	/usr/local/sbin/karte-en-yanic-conf "$g" > "/etc/yanic-$g.conf"
 	chmod 0644 "/etc/yanic-$g.conf"
+	# Genau die Verzeichnisse, in die diese Instanz schreibt; yanic legt
+	# fehlende nicht selbst an und schreibt dann still nichts
+	sed -nE "s#.*\"($WEB/[^\"]+)/[^/\"]+\.json\".*#\1#p" "/etc/yanic-$g.conf" | sort -u |
+		xargs -r install -d -m 0755 -o yanic -g www-data
 	systemctl enable --now "yanic@$g.service"
 done
 systemctl enable --now karte-adressbuch@neander.timer karte-clients@neander.timer karte-verlauf.timer karte-kennzahlen.timer karte-traffic-domaenen.timer
@@ -109,11 +109,11 @@ for g in $communities; do
 done
 echo
 echo "== erste Daten =="
-for h in $hosts; do
-	f="$WEB/$h/data/meshviewer.json"
+for g in $communities; do
+	f="$WEB/$g/alle/data/meshviewer.json"
 	if [ -s "$f" ]; then
-		printf '  %-14s %8s Byte\n' "$h" "$(stat -c %s "$f")"
+		printf '  %-14s %8s Byte\n' "$g" "$(stat -c %s "$f")"
 	else
-		printf '  %-14s noch nichts\n' "$h"
+		printf '  %-14s noch nichts\n' "$g"
 	fi
 done

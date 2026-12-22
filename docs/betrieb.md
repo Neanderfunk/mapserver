@@ -29,11 +29,12 @@ und HVB-Ortung (siehe [skripte.md](skripte.md)).
 /usr/local/sbin/karte-en-yanic-conf     erzeugt /etc/yanic-<community>.conf
 /usr/local/sbin/karte-en-konfig         erzeugt config.json und nginx-Site
 /usr/local/src/{tunneldigger,yanic,meshviewer,device-pictures}
-/var/lib/yanic/state.json               Zwischenstand, überlebt Neustarts
+/var/lib/yanic/<community>.json         Zwischenstand, überlebt Neustarts
 /var/www/karte-en/meshviewer            gemeinsamer Build
 /var/www/karte-en/pictures-svg          Gerätebilder
-/var/www/karte-en/sites/<host>/config.json
-/var/www/karte-en/sites/<host>/data/meshviewer.json
+/var/www/karte-en/sites/<community>/alle/config.json
+/var/www/karte-en/sites/<community>/alle/data/meshviewer.json
+/var/www/karte-en/sites/<community>/alle/data/<code>/nodes.json  je Domain
 /var/www/karte-index/index.html         Vorgabeseite unter dem VM-Namen
 ```
 
@@ -112,11 +113,11 @@ ip -6 route show proto ra        # muss leer bleiben
 ip -6 route show default         # nur die eigene Uplink-Schnittstelle
 
 # 4. Collector
-systemctl status yanic --no-pager
-journalctl -u yanic -n 30
+systemctl status 'yanic@*' --no-pager
+journalctl -u 'yanic@*' -n 30
 
 # 5. Daten: Alter und Knotenzahl
-for f in /var/www/karte-en/sites/*/data/meshviewer.json; do
+for f in /var/www/karte-en/sites/*/alle/data/meshviewer.json; do
   printf '%-52s %3s min alt\n' "$f" "$(( ($(date +%s) - $(stat -c %Y "$f")) / 60 ))"
 done
 ```
@@ -465,7 +466,11 @@ sonst steht die Community dort für einen Lauf ohne Daten da.
 
 Die Zeitreihe in `/var/lib/karte/verlauf.csv` bleibt erhalten und ist der
 Grund, warum sich das Abschalten lohnt statt des Löschens: sie dokumentiert,
-was das Netz getan hat, solange wir hingesehen haben.
+was das Netz getan hat, solange wir hingesehen haben. Die Spalten `knoten`,
+`online` und `juengste_sichtung_min` sind bis 22.12.2026 für Communities ohne
+Ortskarten falsch: neander steht seit dem 04.11.2026 auf dem Stand dieses
+Tages, wupper, hamburg, ffnord und troisdorf stehen auf 0. Die Spalten aus
+batman (`originatoren`, `nachbarn`, `gateways`) stimmen durchgehend.
 
 **Stand 26.09.2026:** Freifunk EN ist im Standby, acht Tunnel, der Collector
 `yanic@en` und `karte-ziele.timer` sind abgeschaltet, neun Namen leiten auf
@@ -521,7 +526,7 @@ Beide lassen sich von Hand aufrufen und geben ihre Zeilen direkt aus.
 | `mapserver-zeitreihe` | VictoriaMetrics antwortet nicht, keine frischen Werte, oder die Platte wird knapp |
 | `mapserver-vorberechnet` | WARN: `karte-vmalert` läuft nicht oder der vorberechnete Verkehr ist älter als 15 Minuten; nur das Verkehrsdiagramm in der Statistik friert ein |
 | `mapserver-kennung` | eine bat- oder td-Schnittstelle nicht die MAC aus dem Schema trägt |
-| `mapserver-Web` | eine der neun Karten oder ihre Daten nicht mit 200 antworten |
+| `mapserver-Web` | eine Karte oder ihre Daten nicht mit 200 antworten, oder eine Umleitung fehlt; eine Ortskarte wird nur erwartet, wenn yanic ihre Daten schreibt |
 
 Die aussagekräftigste Größe je Domain sind die **Originatoren**, nicht die
 Knotenzahl: sie fällt in dem Moment, in dem der Tunnel abreißt, während die
@@ -1266,8 +1271,8 @@ sudo systemctl start yanic@neander
 ```
 
 Lauf vom 24.09.2026: 1110 von 1110 Knoten bekamen ein älteres Datum, die
-älteste Sichtung stammt vom 19.07.2020. Sicherung unter
-`/var/lib/yanic/neander.json.vor-erstsichtung`.
+älteste Sichtung stammt vom 19.07.2020. Das Skript legt vor dem Schreiben
+eine Sicherung an (`<zustand>.vor-erstsichtung`); nach der Prüfung löschen.
 
 **UniFi-APs (25.09.2026, einmalig):** Die Erstsichtung kommt aus dem
 Controller, genauer aus der `_id` des Geräts: eine MongoDB-ObjectId, deren
@@ -1275,8 +1280,7 @@ erste 4 Bytes den Zeitpunkt tragen, zu dem der Controller das Gerät angelegt
 hat. Wo es `adopted_at` gibt (230 von 615 APs, erst ab 2023), stimmt beides
 sekundengenau überein; für die älteren fehlt `adopted_at`, die `_id` hat
 alle. Übernommen mit demselben Skript, Quelle eine Datei mit `node_id` und
-`firstseen`: 544 APs, älteste Sichtung 22.06.2017. Sicherung unter
-`/root/neander.json.vor-ap-erstsichtung`. APs, die damals offline waren,
+`firstseen`: 544 APs, älteste Sichtung 22.06.2017. APs, die damals offline waren,
 bekommen beim ersten Auftauchen das heutige Datum; bei Bedarf wiederholen
 (ändert nur, was älter ist).
 
@@ -1284,8 +1288,7 @@ bekommen beim ersten Auftauchen das heutige Datum; bei Bedarf wiederholen
 aus mesh-announce bekamen als Erstsichtung den ersten Tunnelaufbau je Domain
 laut Journal (`karte-en: <code>: td-<code> an bat-<code>`): Neanderfunk
 20.09.2026 abends, Essen 25.09.2026 14:21. Für Essen mit
-`--zustand /var/lib/yanic/essen.json`. Sicherungen unter
-`/root/*.vor-map6-erstsichtung`.
+`--zustand /var/lib/yanic/essen.json`.
 
 ### Clients und dunkle Knoten
 
@@ -1711,7 +1714,7 @@ Anfragen mit 1836 Byte von außen ergaben 565 Antwortpakete mit rund 304 KB
 ## Neustart der Maschine
 
 Alles kommt von selbst hoch: Module über `modules-load.d`, acht Tunnel-Units
-und yanic sind `enabled`. Der Zwischenstand in `/var/lib/yanic/state.json`
+und yanic sind `enabled`. Der Zwischenstand in `/var/lib/yanic/<community>.json`
 sorgt dafür, dass die Historie und die Offline-Knoten erhalten bleiben. Eine
 Minute nach dem Start stehen wieder Daten.
 
@@ -1787,6 +1790,11 @@ git -C /usr/local/src/yanic checkout -q --force origin/neanderfunk
 mv /usr/local/bin/yanic.neu /usr/local/bin/yanic
 systemctl restart yanic@neander
 ```
+
+Keine alten Binaries daneben aufheben: zurück geht es mit einem Bau des
+vorigen Commits, und die VM wird auf dem PBS gesichert. Dasselbe gilt für
+Kopien der Konfiguration vor einer Änderung; nach der Prüfung löschen
+(22.12.2026: rund 110 MB davon entfernt).
 
 Die übrigen Instanzen nehmen die neue Fassung bei ihrem nächsten Neustart.
 Neue Felder brauchen in VictoriaMetrics ein bis zwei Minuten, bis sie in

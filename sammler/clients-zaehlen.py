@@ -136,7 +136,8 @@ def mesh_macs(community):
 
 
 def mesh(iface, zu, dunkle=None, ankuendiger=None, domain='', bekannt=None):
-    """(Originatoren, verschiedene Knoten, dunkle Knoten) einer Domain.
+    """(Originatoren, verschiedene Knoten, dunkle Knoten, davon ungeklaerte)
+    einer Domain; None, wenn batctl nicht antwortet.
 
     Ein Knoten taucht mit jeder seiner Mesh-Schnittstellen als Originator auf,
     im Schnitt also etwa doppelt. Wer Originatoren mit Knoten vergleicht,
@@ -150,7 +151,7 @@ def mesh(iface, zu, dunkle=None, ankuendiger=None, domain='', bekannt=None):
         aus = subprocess.run(['batctl', 'meshif', iface, 'originators'],
                              capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return 0, 0, 0
+        return None
     orig, naechster = set(), {}
     for z in aus.splitlines()[2:]:
         f = z.split()
@@ -246,8 +247,12 @@ def main():
         # Die Domainnummer steckt vorn im Code (05_mon) und ist zugleich die
         # Nummer, unter der die Supernodes ihre Instanz melden (ffnefd05).
         nummer = d['code'].split('_')[0]
-        orig, im_mesh, dunkel, ungeklaert = mesh(iface, zuordnung, dunkle,
-                                                 ankuendiger, d['code'], bekannt)
+        gezaehlt = mesh(iface, zuordnung, dunkle, ankuendiger, d['code'], bekannt)
+        # Ohne Antwort von batctl lieber eine Luecke als eine falsche Null
+        if gezaehlt is None:
+            print(f'{iface}: batctl antwortet nicht, Domain ausgelassen', file=sys.stderr)
+            continue
+        orig, im_mesh, dunkel, ungeklaert = gezaehlt
         zeilen.append(f'tt,domain={d["code"]},sndomain=ffnefd{nummer} '
                       f'clients={len(clients)}i,eintraege={len(eintraege)}i,'
                       f'knoten={len(eintraege & knoten)}i,'

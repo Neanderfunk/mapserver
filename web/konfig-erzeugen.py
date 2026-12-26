@@ -409,37 +409,21 @@ def gekuerzt(datei, listen=None):
     return modelle_zu_images(datei, [n for liste in listen.values() for n in liste])
 
 
-# Blauer Kasten (Fork, modelHints): Geraete, deren Image mit Gluon 2026.1
-# (OpenWrt 25.12, Kernel 6.12) voraussichtlich nicht mehr in den Flash passt.
-# Auftrag adorfer ueber das Buildsystem, 11.12.2026. Upstream laesst in
-# v2026.1.x kein Geraet fallen; wie stark das Image waechst, zeigt erst ein
-# Bau; das "voraussichtlich" im Text reicht als Zeichen der Unsicherheit
-# (adorfer 11.12.2026). Kriterium (Setzung des Buildsystems, kein
-# Messwert): freies jffs2-Overlay hoechstens 1024 KB im stable-Build
-# 26121002sta (imageslive images2025.1/images-1796864653, buildinfo/
-# overlay-*.txt), dazu archer-c7-v4 (Factory-Partition 7560 Byte unter der
-# Grenze). Wie bei den anderen Kaesten ohne "ab Release X".
+# Blauer Kasten (Fork, modelHints): Geraete, auf denen mit Gluon 2026.1
+# (OpenWrt 25.12, Kernel 6.12) wenig Flash frei bleibt (Auftrag adorfer ueber
+# das Buildsystem, 11.12.2026). Seit 26.12.2026 gemessen statt geschaetzt:
+# freies jffs2-Overlay hoechstens 512 KB im vollen Testbau 26122515bro
+# (imageslive images2026.1/images-1798209619, buildinfo/overlay-*.txt,
+# normale Variante ohne Key). Die Grenze ist eine Setzung (adorfer
+# 26.12.2026); die Warngrenze des Buildsystems liegt bei 448 KB. Die alte
+# Grenze 1024 KB galt fuer die Werte aus 2025.1 und liess Luft fuer das
+# Wachstum, das in den neuen Zahlen schon steckt. Wie bei den anderen
+# Kaesten ohne "ab Release X".
 KNAPP_2026 = [
-    'tp-link-archer-c6-v2-eu-ru-jp',   # 512 KB
-    'ubiquiti-rocket-m-xm',            # 536
-    'ubiquiti-unifi-ap',               # 536
-    'ubiquiti-nanostation-m-xw',       # 640
-    'tp-link-tl-wr902ac-v1',           # 832
-    'tp-link-archer-c2-v1',            # 896
-    'tp-link-archer-c20-v1',           # 896
-    'tp-link-archer-c50-v1',           # 896
-    'tp-link-cpe510-v1',               # 896
-    'tp-link-cpe510-v3',               # 896
-    'tp-link-wbs510-v1',               # 896
-    'd-link-dir-505',                  # 960
-    'netgear-ex3700',                  # 960
-    'netgear-ex6130',                  # 960
-    'ubiquiti-nanostation-loco-m-xw',  # 960
-    'librerouter-v1',                  # 1024
-    'netgear-r6020',                   # 1024
-    'netgear-wnr2200-8m',              # 1024
-    'tp-link-archer-c60-v1',           # 1024
-    'tp-link-archer-c7-v4',            # Factory-Partition
+    'tp-link-archer-c6-v2-eu-ru-jp',   # 384 KB
+    'd-link-dir-505',                  # 448
+    'ubiquiti-nanostation-loco-m-xw',  # 448
+    'librerouter-v1',                  # 512
 ]
 # Wortlaut von adorfer
 KNAPP_2026_TEXT = 'Voraussichtlich knapp mit Gluon 2026.1'

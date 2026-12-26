@@ -1163,13 +1163,16 @@ zutreffenden Gruppe in dieser Reihenfolge:
   gleich `tp-link-archer-c25-v1`. Ein Modell, das erst nach dem letzten Lauf
   auftaucht, bekommt den Kasten mit dem nächsten täglichen Lauf.
 
-- **Blau, voraussichtlich knapp mit Gluon 2026.1** (seit
-  11.12.2026, Auftrag adorfer über das Buildsystem): Images, deren freies
-  jffs2-Overlay im stable-Build 26121002sta höchstens 1024 KB betrug, dazu
-  Archer C7 v4 (Factory-Partition knapp). Die Grenze ist eine Setzung des
-  Buildsystems, kein Messwert. Liste `KNAPP_2026` von Hand; Quelle
-  imageslive `images2025.1/images-1796864653/buildinfo/overlay-*.txt`.
-  Fällt weg oder wird ersetzt, sobald ein 2026.1-Bau echte Zahlen liefert.
+- **Blau, voraussichtlich knapp mit Gluon 2026.1** (seit 11.12.2026,
+  Auftrag adorfer über das Buildsystem): Images mit höchstens 512 KB freiem
+  jffs2-Overlay, gemessen am vollen Testbau 26122515bro (ohne Key). Das sind
+  Archer C6 v2 (EU/RU/JP) mit 384 KB, D-Link DIR-505 und NanoStation Loco M
+  (XW) mit 448 KB und LibreRouter v1 mit 512 KB. Die Grenze ist eine Setzung
+  (adorfer 26.12.2026), die Warngrenze des Buildsystems liegt bei 448 KB. Bis
+  26.12.2026 stand hier eine Schätzung aus dem stable-Build 26121002sta mit
+  Grenze 1024 KB. Liste `KNAPP_2026` von Hand; Quelle imageslive
+  `images2026.1/images-1798209619/buildinfo/overlay-*.txt`. Bei einem neuen
+  2026.1-Bau mit anderen Zahlen nachziehen.
 
 Technik: Fork-Zusatz `modelHints` (meshviewer `lib/infobox/node.ts`), je
 Gruppe `models`, `text` (allein), `short` (als Stichpunkt) und `className`

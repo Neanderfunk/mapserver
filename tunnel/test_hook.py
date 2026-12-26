@@ -63,22 +63,32 @@ def lauf(tmp_path, code, mac, skript):
     (tmp_path / 'lab.sh').write_text(textwrap.dedent(f'''\
         export PATH={tmp_path}/bin:$PATH
         ip link set lo up
-        unshare -n sleep 60 & B=$!; sleep 0.3
+        # warte <was> <Befehl ...>: bis der Befehl gelingt, hoechstens 10 s
+        warte() {{ local w=$1 i; shift; for i in $(seq 200); do "$@" && return; sleep 0.05; done; echo "WARTEFEHLER $w"; }}
+        eigenes_netz() {{ [ "$(readlink /proc/$B/ns/net)" != "$(readlink /proc/$$/ns/net)" ]; }}
+        unshare -n sleep 60 & B=$!; warte Namespace eigenes_netz
         ip link add bat-{code} address {mac} type veth peer name boese netns $B
         ip link add td-{code} type dummy
         ip link add ens type dummy; ip link set ens up
         ip -6 addr add 2001:db8:ffff::10/64 dev ens nodad
         ip -6 route add default via 2001:db8:ffff::1 dev ens
         nsenter -t $B -n ip link set boese up
-        ra() {{ nsenter -t $B -n python3 {tmp_path}/ra.py boese "$1"; sleep 0.3; }}
-        hook() {{ sh {tmp_path}/hook.sh session.up td-{code} || echo HOOKFEHLER; sleep 1.8; }}
+        # Link-Local da und fertig geprueft (DAD dauert je nach Zufall bis 2 s);
+        # vorher kommt kein RA an, und der Test pruefte nichts
+        ll() {{ "$@" ip -6 -o addr show dev $IFN scope link | grep -q . && ! "$@" ip -6 -o addr show dev $IFN tentative | grep -q .; }}
+        bereit() {{ IFN=bat-{code} ll && IFN=boese ll nsenter -t $B -n; }}
+        ras() {{ awk '$1 == "Icmp6InType134" {{n = $2}} END {{print n + 0}}' /proc/net/dev_snmp6/bat-{code}; }}
+        ra_da() {{ [ "$(ras)" -gt "$1" ]; }}
+        # der Kernel zaehlt das RA auch dann, wenn er es danach verwirft
+        ra() {{ local v; v=$(ras); nsenter -t $B -n python3 {tmp_path}/ra.py boese "$1" || echo "WARTEFEHLER ra.py"; warte "RA $1" ra_da $v; sleep 0.1; }}
+        hook() {{ sh {tmp_path}/hook.sh session.up td-{code} || echo HOOKFEHLER; warte Adressen bereit; }}
         check() {{ bash {tmp_path}/check.sh; }}
         adressen() {{ ip -6 -o addr show dev bat-{code} | awk '{{print $4}}' | sort | tr '\\n' ' '; echo; }}
         weg() {{ ip -6 route get "$1" | grep -o 'dev [^ ]*'; }}
         ''') + skript + '\nkill $B\n')
     p = subprocess.run(['unshare', '-Urn', 'bash', str(tmp_path / 'lab.sh')],
                        capture_output=True, text=True, timeout=60)
-    assert 'HOOKFEHLER' not in p.stdout, p.stderr
+    assert 'HOOKFEHLER' not in p.stdout and 'WARTEFEHLER' not in p.stdout, p.stdout + p.stderr
     return p.stdout.splitlines()
 
 
@@ -107,7 +117,7 @@ def test_hook_raeumt_reste_auf(tmp_path):
     z = lauf(tmp_path, 'ffhh', MAC['ffhh'], '''
 c=/proc/sys/net/ipv6/conf/bat-ffhh
 echo 0 > $c/forwarding; echo 0 > $c/accept_ra_defrtr; echo 1 > $c/accept_ra; echo 1 > $c/accept_ra_pinfo; echo 1 > $c/autoconf
-ip link set bat-ffhh up; sleep 1.8
+ip link set bat-ffhh up; warte Adressen bereit
 ra 2606:4700::/32; ra 2001:db8:99::/64
 weg 2606:4700::1111; check
 hook; adressen; weg 2606:4700::1111; check

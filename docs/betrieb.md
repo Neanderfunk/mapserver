@@ -1213,7 +1213,8 @@ Reihenfolge der ersten beiden seit 23.10.2026 getauscht):
    (`web/nginx-geraetebilder.conf`): x86-Symbole für VMs, FUTROs und Boards
    ohne Herstellerangabe, dazu Geräte, die device-pictures unter anderem
    Namen führt (seit 21.10.2026 auch GL.iNet GL-AR300M (NOR): die Karte
-   fragt `gl.inet-…`, device-pictures hat nur `gl-inet-…`).
+   fragt `gl.inet-…`, device-pictures hat nur `gl-inet-…`; seit 30.12.2026
+   EdgeRouter X KA und X SFP KA, die auf das neue Flash-Layout umgestellten).
 
 Eigene Bilder kommen auch aus der Bildsammlung des Firmware-Selectors
 (firmware-selector-config, `ffnef/bilder/`), betreut von der Supernode-Seite;

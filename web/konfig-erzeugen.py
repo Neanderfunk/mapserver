@@ -610,6 +610,18 @@ def statistik_links(pfad, alle):
              'href': GESAMTSICHT % '&var-domain='.join(codes)}]
 
 
+# Branch der laufenden Firmware, aus der Endung des Release-Namens
+# (<JJMMTTHH>sta, bro, sackgasse), als Tabelle und Filter im Reiter Statistik
+# (Fork, firmwareBranches; adorfer 30.12.2026). respondd meldet nur, wohin
+# der Autoupdater zeigt. "bro-probe" sind Testbauten und zaehlen als broken.
+# Was nicht passt (UniFi-APs, Supernodes), fehlt in der Tabelle.
+FIRMWARE_BRANCHES = [
+    {'name': 'stable', 'pattern': r'^\d+sta$'},
+    {'name': 'broken', 'pattern': r'^\d+bro(-|$)'},
+    {'name': 'sackgasse', 'pattern': r'^\d+sackgasse$'},
+]
+
+
 # Verlaeufe fuers ganze Netz oben im Reiter Statistik, wie der Kasten "Gerade
 # im Netz" auf neanderfunk.de, dazu der Datenverkehr aus Panel 3 der
 # Gesamtsicht (adorfer 26.11.2026). Fest sieben Tage, ohne Zeitraumleiste;
@@ -712,6 +724,7 @@ def konfig(titel, pfad, alle):
             'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
             'nodeAttr': ATTRIBUTE, 'airtime': AIRTIME,
             'statisticsLinks': statistik_links(pfad, alle),
+            'firmwareBranches': FIRMWARE_BRANCHES,
             'globalCharts': statistikdiagramme(pfad), 'globalChartsOnTop': True,
             # Zahnrad im Knotenfenster zum Service-Menue (Fork, serviceLink);
             # auch von den Ortskarten aus auf die Gesamtkarte, nur dort gibt es

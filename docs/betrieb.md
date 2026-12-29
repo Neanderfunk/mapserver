@@ -795,6 +795,19 @@ andere unter `/nf/prom/` gibt 403.
 - Einrichtung: `sudo ./zeitreihe/einrichten.sh`. Das Skript richtet auch
   Grafana ein.
 
+### Filter nach laufendem Firmware-Branch
+
+Im Reiter "Statistiken" zählt die Tabelle "Firmware-Branch (läuft gerade)"
+die Knoten auf `stable`, `broken` und `sackgasse` (30.12.2026). Ein Klick
+filtert Karte und Liste, ein zweiter auf den Filter kehrt ihn um. Als Link:
+`https://karte.neanderfunk.de/#/de/map?node.firmwareBranch=broken`.
+
+respondd meldet nur den Branch, auf den der Autoupdater zeigt (Tabelle
+"Auto-Update"). Die Karte leitet den laufenden deshalb aus der Endung des
+Release-Namens ab: `FIRMWARE_BRANCHES` in `konfig-erzeugen.py`. `bro-probe`
+zählt als broken. UniFi-APs und Supernodes haben keinen Branch und fehlen in
+der Tabelle. Kommt ein neuer Branch mit eigener Endung dazu, dort eintragen.
+
 ### Vorberechnete Reihen (vmalert)
 
 Die Diagramme oben im Reiter "Statistiken" der Gesamtkarte zeigen sieben Tage

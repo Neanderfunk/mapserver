@@ -261,6 +261,14 @@ def test_knapp_2026(tmp_path):
     assert len(set(konfig.KNAPP_2026)) == len(konfig.KNAPP_2026) == 4
 
 
+def test_firmware_branches():
+    def branch(release):
+        return next((b['name'] for b in konfig.FIRMWARE_BRANCHES if re.search(b['pattern'], release)), None)
+    assert [branch(r) for r in ('26122313sta', '26122603bro', '26101802bro-probe', '24112329sackgasse')] == [
+        'stable', 'broken', 'broken', 'sackgasse']
+    assert [branch(r) for r in ('6.8.2.15592', '2026.1', 'stable-1.2.3', '')] == [None] * 4
+
+
 def test_hinweise_rangfolge(tmp_path, monkeypatch):
     monkeypatch.setattr(konfig, 'firmware_listen', lambda: konfig.FIRMWARE_RUECKFALL)
     datei = tmp_path / 'meshviewer.json'

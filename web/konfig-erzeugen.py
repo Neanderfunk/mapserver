@@ -592,6 +592,13 @@ VERTIEFUNG = [{
     'href': 'https://karte.neanderfunk.de/grafana/d/nf-knoten/knoten'
             '?var-node={NODE_ID}&from=now-30d&to=now',
 }]
+# Dasselbe im Verbindungsfenster (adorfer 01.01.2027)
+VERTIEFUNG_VERBINDUNG = [{
+    'name': 'Grafana',
+    'title': 'Ausführliche Statistik (Grafana)',
+    'href': 'https://karte.neanderfunk.de/grafana/d/nf-verbindung/verbindung'
+            '?var-a={SOURCE_ID}&var-b={TARGET_ID}&from=now-30d&to=now',
+}]
 
 
 # Oben im Reiter Statistik: die Gesamtsicht in Grafana, auf einer Ortskarte
@@ -721,7 +728,7 @@ def konfig(titel, pfad, alle):
             'eol': sorted(ALTGERAETE), 'deprecated': gekuerzt(daten),
             'modelHints': hinweise(daten),
             'prometheus': {'url': ZEITREIHE_URL}, 'nodeCharts': diagramme(), 'linkCharts': verbindungsdiagramme(),
-            'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG,
+            'chartRanges': ZEITRAEUME, 'nodeInfos': VERTIEFUNG, 'linkInfos': VERTIEFUNG_VERBINDUNG,
             'nodeAttr': ATTRIBUTE, 'airtime': AIRTIME,
             'statisticsLinks': statistik_links(pfad, alle),
             'firmwareBranches': FIRMWARE_BRANCHES,

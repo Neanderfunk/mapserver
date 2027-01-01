@@ -1397,6 +1397,29 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   wählt über den hinteren Teil der `node_id` (`f2beef00<dd><ss>`) und zeigt
   den Namen aus dem Hostnamen, damit der Verlauf Umbenennungen und
   Domainwechsel übersteht.
+- Seit 01.01.2027 zwei weitere Dashboards:
+  - **Health** (`nf-health`): Eingriffe der Checks (hotfix, linkcheck,
+    wifi-blackout) je Check, Knoten, Modell und Firmware, dazu Knoten mit
+    mindestens drei Neustarts in 24 Stunden und Knoten mit wenig Speicher.
+    Community zeigt davon nur zwei Zahlen und ein Diagramm, das
+    Knoten-Dashboard die Zähler des einzelnen Knotens.
+  - **Verbindung** (`nf-verbindung`, `?var-a=<node_id>&var-b=<node_id>`):
+    Ziel des Grafana-Links im Verbindungsfenster der Karte
+    (`VERTIEFUNG_VERBINDUNG` in `web/konfig-erzeugen.py`, `linkInfos` von
+    meshviewer).
+- Die Eingriffe kommen aus `statistics.neanderfunk.interventions`
+  (neanderfunk-respondd ab Version 4). yanic schreibt die Summe je Knoten
+  (`node_nf.interventions.reboots`, `.wifi_restarts`, auch 0) und je Check
+  `nf_interventions_*` mit Label `check`, erst ab dem ersten Eingriff. Fehlt
+  die Summe, kann die Firmware es nicht. Nur Check-Namen aus der Liste in
+  `data/interventions.go` des yanic-Forks kommen durch; ein neuer Check fehlt
+  sonst ohne Fehlermeldung. Eingriffe im Zeitraum zählt
+  `increase_prometheus` über die Summe: Das übliche `increase` von
+  VictoriaMetrics rechnet bei einer neu auftauchenden Reihe ab 0, ein
+  Knoten, der nach Tagen wiederkommt, brächte alle alten Reboots noch einmal
+  mit.
+- Neustarts aus jedem Grund zählt `resets()` über die Laufzeit. Der Neustart
+  beim Firmware-Update fehlt dabei, weil die Reihe das Label wechselt.
 - Community, Panel „Wohin sind Knoten umgezogen?“ (vorher „Domainwechsel“,
   umgebaut am 18.12.2026 mit Packages): eine Zeile je Knoten, mehrere
   Abfragen, zusammengeführt per `joinByField` über `nodeid`. Quellen sind

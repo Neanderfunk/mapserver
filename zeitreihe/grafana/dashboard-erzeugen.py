@@ -3,7 +3,7 @@
 """Erzeugt das Grafana-Dashboard eines Knotens.
 
   dashboard-erzeugen.py > /var/lib/grafana/dashboards/knoten.json
-  dashboard-erzeugen.py community|domain|supernode > .../<name>.json
+  dashboard-erzeugen.py community|domain|supernode|health|verbindung > .../<name>.json
 
 Das Dashboard ist die Vertiefung hinter dem Link im Knotenfenster der Karte.
 Die Karte selbst zeichnet ihre Diagramme ohne Grafana, siehe zeitreihe/ und
@@ -196,6 +196,19 @@ KOPF = [
 # eine Untergrenze).
 JE_STUNDE = 'suffix: /h'
 
+# Eingriffe der Checks aus neanderfunk-hotfix, -linkcheck und -wifi-blackout
+# (statistics.neanderfunk.interventions, neanderfunk-respondd 4, yanic-Fork
+# data/interventions.go). Die Summe je Knoten steht in node_nf.interventions.*
+# und ist auch ohne Eingriff da, als 0; je Check gibt es eine Reihe erst ab dem
+# ersten Eingriff. Fehlt die Summe, kann die Firmware es noch nicht.
+IV_TEXT = ('Nur mit dem Paket neanderfunk-respondd ab Version 4; die Linie "gesamt" auf 0 '
+           'heißt: kein Eingriff. Ganz leer: Die Firmware meldet es noch nicht.')
+
+
+def eingriffe_knoten(feld):
+    return [ziel('max({__name__="node_nf.interventions.%s", nodeid="$node"})' % feld, 'gesamt', 'A'),
+            ziel('max by (check) (nf_interventions_%s{nodeid="$node"})' % feld, '{{check}}', 'B')]
+
 
 def dd(schluessel, filter_='nodeid="$node"'):
     return '{__name__="node_nf.ddhcpd.%s", %s}' % (schluessel, filter_)
@@ -371,6 +384,15 @@ PANELS = KOPF + [
                      'eine Runde und ist im 5-Minuten-Raster fast immer 0. Konflikte '
                      'verloren zählt seit dem Start des Daemons; steigt er, zerfällt das '
                      'Mesh wiederholt in Inseln.'),
+
+    panel(17, 'Eingriffe der Checks: Reboots', eingriffe_knoten('reboots'), 0, 69, min_=0,
+          beschreibung='Wie oft hotfix, linkcheck oder wifi-blackout den Knoten neu gestartet '
+                       'haben, je Check, seit dem letzten Firmware-Update. Jede Stufe nach oben '
+                       'ist ein Reboot. ' + IV_TEXT),
+    panel(18, 'Eingriffe der Checks: WLAN-Neustarts', eingriffe_knoten('wifi_restarts'), 12, 69, min_=0,
+          beschreibung='Wie oft ein Check das WLAN neu gestartet hat, seit dem letzten Start des '
+                       'Knotens. Jede Stufe nach oben ist ein Eingriff, nach einem Neustart '
+                       'beginnt die Zählung bei 0. ' + IV_TEXT),
 ]
 
 # --- Domainnummer der Knoten -------------------------------------------------
@@ -678,8 +700,10 @@ DATENRATEN = {'bps', 'Bps', 'binbps', 'binBps', 'KBs', 'Kbits', 'MBs', 'Mbits', 
 # da (28.09.2026). Deshalb immer eigene Schwellen: gruen, oder "text" fuer
 # Zahlen, die weder gut noch schlecht sind; orange erst ab warnung.
 def zahl(nr, titel, ausdruck, x, w=6, einheit='', beschreibung='', warnung=None, y=0,
-         farbe='green'):
+         farbe='green', leer=''):
     feld = {'unit': einheit}
+    if leer:
+        feld['noValue'] = leer
     if einheit not in DATENRATEN:
         feld['decimals'] = 0
     stufen = [{'color': farbe, 'value': None}]
@@ -1372,6 +1396,41 @@ ZULETZT = ('max by (nodeid) (tlast_over_time(%s[7d]))' % reihen('node_load', GLU
 OFFLINE = ('count((%s == %s) < time() - %d)'
            % (ZULETZT_HIER, ZULETZT, 600))   # 600 s wie FENSTER
 
+# --- Gesundheit der Knoten, fuer Community und Health -----------------------
+# Eingriffe im Zeitraum kommen aus der Summe je Knoten mit increase_prometheus:
+# gezaehlt wird nur, was zwischen zwei Meldungen im Fenster dazukam. Das
+# uebliche increase von VictoriaMetrics nimmt bei einer neu auftauchenden Reihe
+# 0 als Ausgangswert an; ein Knoten, der nach zwei Tagen wiederkommt, brachte
+# so alle alten Reboots noch einmal mit. Je Check geht es nur mit increase
+# (die Reihe entsteht erst mit dem ersten Eingriff), deshalb zaehlen dort nur
+# Knoten, deren Summe im selben Fenster gestiegen ist.
+def iv_summe(feld):
+    return reihen('node_nf.interventions.' + feld, GLUON)
+
+
+def iv_mehr(feld, fenster, labels='nodeid'):
+    return 'sum by (%s) (increase_prometheus(%s[%s]))' % (labels, iv_summe(feld), fenster)
+
+
+def iv_je_check(feld, fenster, labels='check'):
+    return ('sum by (%s) (increase(%s[%s]) and on (nodeid) (%s > 0)) > 0'
+            % (labels, reihen('nf_interventions_' + feld, GLUON), fenster, iv_mehr(feld, fenster)))
+
+
+IV_MELDEN = 'count(count by (nodeid) (%s))' % jetzt('node_nf.interventions.reboots', GLUON)
+# "or ... * 0": 0, solange Knoten melden; ohne einen einzigen bleibt es leer
+IV_BETROFFEN = ('count((%s + %s) > 0) or %s * 0'
+                % (iv_mehr('reboots', '24h'), iv_mehr('wifi_restarts', '24h'), IV_MELDEN))
+IV_LEER = 'noch keine Meldung'
+
+# Neustarts aus jedem Grund: die Laufzeit faellt. Der Neustart beim
+# Firmware-Update fehlt, weil die Reihe dabei das Label wechselt.
+STARTS = 'max by (nodeid) (resets(%s[%%s]))' % reihen('node_time.up', GLUON)
+OFT = 3
+OFT_NEU = 'count(%s >= %d) or vector(0)' % (STARTS % '24h', OFT)
+OFT_TEXT = ('Gluon-Knoten mit mindestens %d Neustarts in 24 Stunden, egal warum: Check, '
+            'Strom, Absturz. Der Neustart beim Firmware-Update zählt nicht.' % OFT)
+
 COMMUNITY_PANELS = [
     # Erste Zeile: wer ist da
     zahl(100, 'Gluon-Knoten online', knoten(GLUON), 0, w=4,
@@ -1393,13 +1452,21 @@ COMMUNITY_PANELS = [
                       'nicht noch einmal beim Router.'),
     # Zweite Zeile: was laeuft
     zahl(105, 'Download jetzt', verkehr('rx'), 0, einheit='bps', y=5,
-         beschreibung='Was die Knoten an ihre Clients ausliefern, Summe über alle Gluon-Knoten.'),
-    zahl(106, 'Upload jetzt', verkehr('tx'), 6, einheit='bps', y=5,
+         w=4, beschreibung='Was die Knoten an ihre Clients ausliefern, Summe über alle Gluon-Knoten.'),
+    zahl(106, 'Upload jetzt', verkehr('tx'), 4, w=4, einheit='bps', y=5,
          beschreibung='Was die Clients über die Knoten ins Netz schicken.'),
     zahl(107, 'Laufzeit im Mittel', 'avg(' + jetzt('node_time.up', GLUON) + ') / %d' % TAG,
-         12, einheit=TAGE, y=5, beschreibung='Tage seit dem letzten Start, Mittel über die Gluon-Knoten.'),
+         8, w=4, einheit=TAGE, y=5, beschreibung='Tage seit dem letzten Start, Mittel über die Gluon-Knoten.'),
     zahl(108, 'Laufzeit höchste', 'max(' + jetzt('node_time.up', GLUON) + ') / %d' % TAG,
-         18, einheit=TAGE, y=5, beschreibung='Der Knoten, der am längsten durchläuft.'),
+         12, w=4, einheit=TAGE, y=5, beschreibung='Der Knoten, der am längsten durchläuft.'),
+    # Gesundheit, mehr dazu im Dashboard Health (adorfer 01.01.2027: hier
+    # hoechstens zwei Diagramme und drei Zahlen, besser weniger)
+    zahl(110, 'Knoten mit Check-Eingriff (24 h)', IV_BETROFFEN, 16, w=4, y=5, farbe='text', leer=IV_LEER,
+         beschreibung='Knoten, bei denen ein Check in 24 Stunden das WLAN oder den ganzen Knoten '
+                      'neu gestartet hat. Nur Firmware mit neanderfunk-respondd ab Version 4. '
+                      'Einzelheiten im Dashboard Health.'),
+    zahl(111, 'Knoten mit %d+ Neustarts (24 h)' % OFT, OFT_NEU, 20, w=4, y=5, farbe='text',
+         beschreibung=OFT_TEXT + ' Die Liste steht im Dashboard Health.'),
 
     panel(1, 'Knoten', [
         ziel(knoten(GLUON), 'Gluon-Knoten', 'A'),
@@ -1556,6 +1623,183 @@ COMMUNITY_PANELS = [
                   einheiten={'Abweichung': 's'}, kurz=True),
 ]
 
+# Ein Diagramm zu den Checks zwischen Laufzeit und Firmware; alles darunter
+# rueckt nach unten.
+CHECKS_Y, CHECKS_H = 34, 8
+for _p in COMMUNITY_PANELS:
+    if _p['gridPos']['y'] >= CHECKS_Y:
+        _p['gridPos']['y'] += CHECKS_H
+COMMUNITY_PANELS.append(panel(24, 'Eingriffe der Checks je Tag', [
+    ziel('sum(%s)' % iv_mehr('reboots', '1d'), 'Reboots', 'A', '1d'),
+    ziel('sum(%s)' % iv_mehr('wifi_restarts', '1d'), 'WLAN-Neustarts', 'B', '1d'),
+], 0, CHECKS_Y, w=24, h=CHECKS_H, min_=0, balken=True, stapeln=True, legende_rechts=True,
+    beschreibung='Wie oft hotfix, linkcheck und wifi-blackout Knoten oder deren WLAN neu '
+                 'gestartet haben. Zählt nur Firmware mit neanderfunk-respondd ab Version 4, '
+                 'steigt also auch mit dem Ausrollen. Welcher Check und wo: Dashboard Health.'))
+
+
+# --- Health -----------------------------------------------------------------
+# Wo greifen die Checks ein, und welche Knoten laufen schlecht (adorfer
+# 01.01.2027). Zweck der Eingriffe: bis dahin sah man sie nur auf den wenigen
+# Knoten mit Syslog, fuer die Haelfte der Modelle gar nicht.
+WOCHE = '7d'
+# Name, Modell und Firmware aus der juengsten Reihe des Knotens, damit ein
+# Umbenennen oder Update keine zweite Zeile macht
+HL_LABELS = 'hostname, domain, site, model, firmware_release'
+HL_STAMM = ('(topk by (nodeid) (1, max by (nodeid, %s) (tlast_over_time(%s[%s]))) * 0 + 1)'
+            % (HL_LABELS, reihen('node_load', GLUON), WOCHE))
+
+
+def mit_stamm(ausdruck):
+    return kurzname('(%s) * on (nodeid) group_left (%s) %s' % (ausdruck, HL_LABELS, HL_STAMM))
+
+
+HL_WO = [('A', mit_stamm(iv_je_check('reboots', WOCHE, 'nodeid, check'))),
+         ('B', mit_stamm(iv_je_check('wifi_restarts', WOCHE, 'nodeid, check')))]
+HL_WO_SPALTEN = {'kurz': 'Knoten', 'check': 'Check', 'Value #A': 'Reboots', 'Value #B': 'WLAN-Neustarts',
+                 'domain': 'Domain', 'model': 'Modell', 'firmware_release': 'Firmware',
+                 'hostname': 'voller Name', 'nodeid': 'node_id'}
+
+
+def hl_nach(label):
+    """Eine Zeile je Modell oder Firmware. Nur Knoten, die Eingriffe melden."""
+    melden = ('count by (%s) (count by (nodeid, %s) (%s))'
+              % (label, label, jetzt('node_nf.interventions.reboots', GLUON)))
+    je = 'nodeid, ' + label
+    return [
+        ('A', melden),
+        ('B', 'count by (%s) ((%s + %s) > 0) or %s * 0'
+              % (label, iv_mehr('reboots', WOCHE, je), iv_mehr('wifi_restarts', WOCHE, je), melden)),
+        ('C', iv_mehr('reboots', WOCHE, label)),
+        ('D', iv_mehr('wifi_restarts', WOCHE, label)),
+    ]
+
+
+def hl_nach_spalten(label, name):
+    return {label: name, 'Value #A': 'melden', 'Value #B': 'mit Eingriff', 'Value #C': 'Reboots',
+            'Value #D': 'WLAN-Neustarts'}
+
+
+HL_OFT = [('A', mit_stamm('%s >= %d' % (STARTS % '24h', OFT))),
+          ('B', mit_stamm('max by (nodeid) (%s)' % jetzt('node_time.up', GLUON)
+                          + ' and on (nodeid) (%s >= %d)' % (STARTS % '24h', OFT))),
+          ('C', mit_stamm('%s and on (nodeid) (%s >= %d)' % (iv_mehr('reboots', '24h'), STARTS % '24h', OFT)))]
+HL_OFT_SPALTEN = {'kurz': 'Knoten', 'Value #A': 'Neustarts 24 h', 'Value #C': 'davon durch Checks',
+                  'Value #B': 'läuft seit', 'domain': 'Domain', 'site': 'Site', 'model': 'Modell',
+                  'firmware_release': 'Firmware', 'hostname': 'voller Name', 'nodeid': 'node_id'}
+
+
+def wenig_speicher(grenze):
+    return ('count(max by (nodeid) (%s) < %d) or vector(0)'
+            % (jetzt('node_memory.available', GLUON), grenze))
+
+
+HEALTH_PANELS = [
+    zahl(100, 'Knoten, die Eingriffe melden', IV_MELDEN, 0, w=4, farbe='text', leer=IV_LEER,
+         beschreibung='Gluon-Knoten mit neanderfunk-respondd ab Version 4. Nur sie zählen in den '
+                      'Angaben zu den Checks.'),
+    zahl(101, 'Knoten mit Check-Eingriff (24 h)', IV_BETROFFEN, 4, w=4, farbe='text', leer=IV_LEER,
+         beschreibung='Ein Check hat das WLAN oder den ganzen Knoten neu gestartet.'),
+    zahl(102, 'Reboots durch Checks (24 h)', 'sum(%s)' % iv_mehr('reboots', '24h'), 8, w=4,
+         farbe='text', leer=IV_LEER),
+    zahl(103, 'WLAN-Neustarts durch Checks (24 h)', 'sum(%s)' % iv_mehr('wifi_restarts', '24h'), 12, w=4,
+         farbe='text', leer=IV_LEER),
+    zahl(104, 'Knoten mit %d+ Neustarts (24 h)' % OFT, OFT_NEU, 16, w=4, farbe='text',
+         beschreibung=OFT_TEXT),
+    zahl(105, 'Knoten unter 10 MB Speicher', wenig_speicher(10000), 20, w=4, farbe='text',
+         beschreibung='Verfügbarer Arbeitsspeicher laut Knoten, jetzt. Bei Geräten mit 64 MB ist '
+                      'das üblich.'),
+
+    panel(1, 'Reboots durch Checks je Tag', [
+        ziel(iv_je_check('reboots', '1d'), '{{check}}', 'A', '1d'),
+    ], 0, 5, h=9, min_=0, balken=True, stapeln=True, sortieren=True,
+        beschreibung='Je Check, Summe über alle Knoten. Der wöchentliche Neustart '
+                     '(weeklyreboot) steht hier nur, wenn er erzwungen werden musste.'),
+    panel(2, 'WLAN-Neustarts durch Checks je Tag', [
+        ziel(iv_je_check('wifi_restarts', '1d'), '{{check}}', 'A', '1d'),
+    ], 12, 5, h=9, min_=0, balken=True, stapeln=True, sortieren=True,
+        beschreibung='Je Check, Summe über alle Knoten.'),
+
+    merge_tabelle(3, 'Welcher Check greift wo ein (7 Tage)', HL_WO, HL_WO_SPALTEN, 0, 14, 24, 10,
+                  'Eine Zeile je Knoten und Check. Die Spalten lassen sich filtern.',
+                  'keine Eingriffe im Zeitraum', sortieren='Reboots'),
+    merge_tabelle(4, 'Eingriffe nach Modell (7 Tage)', hl_nach('model'), hl_nach_spalten('model', 'Modell'),
+                  0, 24, 14, 10,
+                  'melden: Knoten, deren Firmware Eingriffe meldet. mit Eingriff: davon '
+                  'mindestens einer in 7 Tagen.', IV_LEER, sortieren='mit Eingriff'),
+    merge_tabelle(5, 'Eingriffe nach Firmware (7 Tage)', hl_nach('firmware_release'),
+                  hl_nach_spalten('firmware_release', 'Firmware'), 14, 24, 10, 10,
+                  'Nach einem Update zählen die Eingriffe weiter bei der Firmware, unter der sie '
+                  'passiert sind.', IV_LEER, sortieren='Firmware'),
+
+    panel(6, 'Neustarts je Tag, alle Gründe', [
+        ziel('sum(%s)' % (STARTS % '1d'), 'Neustarts', 'A', '1d'),
+        ziel('count(%s > 0)' % (STARTS % '1d'), 'Knoten mit Neustart', 'B', '1d'),
+        ziel('count(%s >= %d)' % (STARTS % '1d', OFT), 'Knoten mit %d+ Neustarts' % OFT, 'C', '1d'),
+    ], 0, 34, h=9, min_=0, balken=True,
+        beschreibung='Aus der Laufzeit aller Gluon-Knoten, auch mit alter Firmware. Donnerstags '
+                     'kommt der wöchentliche Neustart dazu. Der Neustart beim Firmware-Update '
+                     'fehlt hier.'),
+    panel(7, 'Knoten mit wenig Speicher', [
+        ziel(wenig_speicher(10000), 'unter 10 MB', 'A'),
+        ziel(wenig_speicher(5000), 'unter 5 MB', 'B'),
+    ], 12, 34, h=9, min_=0,
+        beschreibung='Verfügbarer Arbeitsspeicher laut Knoten.'),
+
+    merge_tabelle(8, 'Knoten mit %d+ Neustarts in 24 Stunden' % OFT, HL_OFT, HL_OFT_SPALTEN, 0, 43, 24, 12,
+                  OFT_TEXT + ' "davon durch Checks" bleibt leer, wenn die Firmware es nicht meldet.',
+                  'kein Knoten', einheiten={'läuft seit': 's'}, sortieren='Neustarts 24 h'),
+]
+
+
+# --- Verbindung ---------------------------------------------------------------
+# Ziel des Grafana-Links im Verbindungsfenster der Karte (adorfer 01.01.2027),
+# mit ?var-a=<node_id>&var-b=<node_id>. TQ je Richtung wie im Diagramm der
+# Karte, zusaetzlich nach Art getrennt (Funk und Kabel zugleich).
+VB = 'nodeid=~"$a|$b"'
+VB_TQ = '"source.id"=~"$a|$b", "target.id"=~"$a|$b"'
+
+
+def vb_variable(name, label):
+    return dict(VARIABLEN[0], name=name, label=label,
+                query=dict(VARIABLEN[0]['query'], refId=name))
+
+
+def vb_je(metrik, rate=False):
+    sel = '{__name__="%s", %s}' % (metrik, VB)
+    return 'max by (hostname) (%s)' % ('rate(%s[$__rate_interval]) * 8' % sel if rate else sel)
+
+
+def vb_airtime(art):
+    return ('clamp(max by (hostname, band) (label_replace({__name__=~"node_airtime11(g|a).%s", %s},'
+            ' "band", "$1", "__name__", "node_airtime11(g|a).%s")), 0, 100)' % (art, VB, art))
+
+
+VERBINDUNG_PANELS = [
+    dict(KOPF[0], title='Knoten an dieser Verbindung', gridPos={'h': 5, 'w': 24, 'x': 0, 'y': 0},
+         targets=[dict(ziel('last_over_time({__name__="node_load", %s}[6h])' % VB, '', 'A'),
+                       instant=True, range=False, format='table')]),
+    panel(1, 'Linkqualität (TQ)', [
+        ziel('max by (von, nach, type) (label_replace(label_replace('
+             'last_over_time({__name__="link_tq", %s}[10m]),'
+             ' "von", "$1", "source.hostname", "(.*)"),'
+             ' "nach", "$1", "target.hostname", "(.*)"))' % VB_TQ,
+             '{{von}} → {{nach}} ({{type}})', 'A'),
+    ], 0, 5, w=24, h=10, einheit='percent', min_=0,
+        beschreibung='Je Richtung und Art der Verbindung der beste Wert. Eine Lücke heißt: Die '
+                     'Knoten haben sich nicht gesehen, oder einer hat nicht geantwortet.'),
+    panel(2, 'Airtime: Kanal belegt', [ziel(vb_airtime('chan_util'), '{{hostname}} {{band}}', 'A')],
+          0, 15, einheit='percent', min_=0,
+          beschreibung='g ist 2,4 GHz, a ist 5 GHz. Ein voller Kanal drückt die Linkqualität.'),
+    panel(3, 'Weitergereicht', [ziel(vb_je('node_traffic.forward.bytes', True), '{{hostname}}', 'A')],
+          12, 15, einheit='bps', min_=0,
+          beschreibung='Verkehr, den jeder der beiden Knoten für andere im Mesh weiterreicht, über '
+                       'alle seine Verbindungen.'),
+    panel(4, 'Clients', [ziel(vb_je('node_clients.total'), '{{hostname}}', 'A')], 0, 23, min_=0),
+    panel(5, 'Laufzeit', [ziel(vb_je('node_time.up'), '{{hostname}}', 'A')], 12, 23, einheit='s', min_=0,
+          beschreibung='Ein Sprung nach unten ist ein Neustart.'),
+]
+
 
 COMMUNITY = {
     'uid': 'nf-community',
@@ -1619,11 +1863,22 @@ SUPERNODE = {
                'keepTime': True, 'targetBlank': False}],
 }
 
+HEALTH = dict(COMMUNITY, uid='nf-health', title='Health',
+              description='Eingriffe der Checks (hotfix, linkcheck, wifi-blackout) und Knoten, '
+                          'die oft neu starten oder wenig Speicher haben.',
+              panels=HEALTH_PANELS)
+
+VERBINDUNG = dict(DASHBOARD, uid='nf-verbindung', title='Verbindung',
+                  description='Zwei Knoten und die Verbindung dazwischen. Aufgerufen aus dem '
+                              'Verbindungsfenster der Karte.',
+                  templating={'list': [vb_variable('a', 'Knoten A'), vb_variable('b', 'Knoten B')]},
+                  panels=VERBINDUNG_PANELS)
+
 
 def main():
     was = sys.argv[1] if len(sys.argv) > 1 else 'knoten'
-    json.dump({'supernode': SUPERNODE, 'domain': DOMAIN,
-               'community': COMMUNITY}.get(was, DASHBOARD),
+    json.dump({'supernode': SUPERNODE, 'domain': DOMAIN, 'community': COMMUNITY,
+               'health': HEALTH, 'verbindung': VERBINDUNG, 'knoten': DASHBOARD}[was],
               sys.stdout, ensure_ascii=False, indent=1)
     print()
     return 0

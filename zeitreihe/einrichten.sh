@@ -63,6 +63,8 @@ python3 "$HIER/grafana/dashboard-erzeugen.py" > /var/lib/grafana/dashboards/knot
 python3 "$HIER/grafana/dashboard-erzeugen.py" supernode > /var/lib/grafana/dashboards/supernode.json
 python3 "$HIER/grafana/dashboard-erzeugen.py" domain > /var/lib/grafana/dashboards/domain.json
 python3 "$HIER/grafana/dashboard-erzeugen.py" community > /var/lib/grafana/dashboards/community.json
+python3 "$HIER/grafana/dashboard-erzeugen.py" health > /var/lib/grafana/dashboards/health.json
+python3 "$HIER/grafana/dashboard-erzeugen.py" verbindung > /var/lib/grafana/dashboards/verbindung.json
 chown -R grafana:grafana /var/lib/grafana/dashboards
 systemctl daemon-reload
 systemctl enable grafana-server

@@ -1253,7 +1253,9 @@ UHR_SPALTEN = {'kurz': 'Knoten', 'domain': 'Domain', 'site': 'Site', 'model': 'M
 
 def merge_tabelle(nr, titel, abfragen, spalten, x, y, w, h, beschreibung, leer, zeiten=(),
                   einheiten=None, janein=(), sortieren=None, kurz=False):
-    """Tabelle aus mehreren Abfragen mit gleichen Labels, per merge."""
+    """Tabelle aus mehreren Abfragen mit gleichen Labels, per merge. leer
+    steht in der leeren Tabelle, aber auch in jeder leeren Zelle; mit None
+    bleiben die Zellen leer, und die Tabelle zeigt Grafanas Vorgabe."""
     ueber = [{'matcher': {'id': 'byName', 'options': n},
               'properties': [{'id': 'unit', 'value': 'dateTimeAsIso'}]} for n in zeiten]
     ueber += [{'matcher': {'id': 'byName', 'options': n},
@@ -1275,7 +1277,8 @@ def merge_tabelle(nr, titel, abfragen, spalten, x, y, w, h, beschreibung, leer, 
         ] + ([{'id': 'sortBy', 'options': {'fields': {}, 'sort': [{'field': sortieren, 'desc': True}]}}]
              if sortieren else []),
         'options': {'showHeader': True},
-        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True}, 'noValue': leer},
+        'fieldConfig': {'defaults': {'custom': {'align': 'auto', 'filterable': True},
+                                     **({'noValue': leer} if leer else {})},
                         'overrides': ueber},
     }
 
@@ -1705,7 +1708,7 @@ HEALTH_PANELS = [
          beschreibung='Ein Check hat das WLAN oder den ganzen Knoten neu gestartet.'),
     zahl(102, 'Reboots 24 h', 'sum(%s)' % iv_mehr('reboots', '24h'), 8, w=4,
          farbe='text', leer=IV_LEER, beschreibung='Neustarts von Knoten, die ein Check ausgelöst hat.'),
-    zahl(103, 'WLAN-Starts 24 h', 'sum(%s)' % iv_mehr('wifi_restarts', '24h'), 12, w=4,
+    zahl(103, 'WLAN-Neust. 24 h', 'sum(%s)' % iv_mehr('wifi_restarts', '24h'), 12, w=4,
          farbe='text', leer=IV_LEER, beschreibung='WLAN-Neustarts, die ein Check ausgelöst hat.'),
     zahl(104, '%d+ Neustarts 24 h' % OFT, OFT_NEU, 16, w=4, einheit=KNOTEN, farbe='text',
          beschreibung=OFT_TEXT),
@@ -1725,7 +1728,7 @@ HEALTH_PANELS = [
 
     merge_tabelle(3, 'Welcher Check greift wo ein (7 Tage)', HL_WO, HL_WO_SPALTEN, 0, 14, 24, 10,
                   'Eine Zeile je Knoten und Check. Die Spalten lassen sich filtern.',
-                  'keine Eingriffe im Zeitraum', sortieren='Reboots'),
+                  None, sortieren='Reboots'),
     merge_tabelle(4, 'Eingriffe nach Modell (7 Tage)', hl_nach('model'), hl_nach_spalten('model', 'Modell'),
                   0, 24, 14, 10,
                   'melden: Knoten, deren Firmware Eingriffe meldet. mit Eingriff: davon '
@@ -1751,7 +1754,7 @@ HEALTH_PANELS = [
 
     merge_tabelle(8, 'Knoten mit %d+ Neustarts in 24 Stunden' % OFT, HL_OFT, HL_OFT_SPALTEN, 0, 43, 24, 12,
                   OFT_TEXT + ' "durch Checks" bleibt leer, wenn die Firmware es nicht meldet.',
-                  'kein Knoten', einheiten={'läuft seit': 's'}, sortieren='Neustarts 24 h'),
+                  None, einheiten={'läuft seit': 's'}, sortieren='Neustarts 24 h'),
 ]
 
 

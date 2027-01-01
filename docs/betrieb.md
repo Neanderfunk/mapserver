@@ -675,6 +675,11 @@ andere unter `/nf/prom/` gibt 403.
   `model`, `firmware_release`, `db` (= Community).
 - Beispiel: `curl -s 'https://karte.neanderfunk.de/nf/prom/api/v1/query' --data-urlencode 'query={__name__="node_memory.available",nodeid="bc7ec351c4a4"}'`
   (Metriknamen mit Punkt gehen nur über `__name__`).
+- **Größe der respondd-Antworten:** yanic nimmt höchstens 8192 Byte
+  (komprimiert, nodeinfo, statistics und neighbours zusammen) und entpackt
+  höchstens 1 MiB. Gemessen am 01.01.2027 über einen Abfragetakt, 2049
+  Antworten: Median 1216, 99 % unter 2003, höchstens 2269 Byte. Ab etwa 1232
+  Byte wird fragmentiert, das trifft rund die Hälfte.
 - **Neanderfunk-Felder** aus `statistics.neanderfunk` (Paket
   neanderfunk-respondd) liest yanic erst durch den Commit "statistics.neanderfunk" im Fork
   Neanderfunk/yanic:
@@ -1417,7 +1422,33 @@ stehen Tagesbilanzen als Balken, freie Zeiträume und die Werte aus
   `increase_prometheus` über die Summe: Das übliche `increase` von
   VictoriaMetrics rechnet bei einer neu auftauchenden Reihe ab 0, ein
   Knoten, der nach Tagen wiederkommt, brächte alle alten Reboots noch einmal
-  mit.
+  mit. Je Check zählen deshalb nur Knoten, deren Summe im selben Fenster
+  gestiegen ist.
+
+  Ein Knoten lässt einen Zähler weg, sobald er auf 0 zurückfällt
+  (`wifi_restarts` beim Boot, `reboots` beim Firmware-Update). yanic führt ihn
+  dann als 0 weiter; sonst bliebe ein Zähler, der danach wieder denselben Wert
+  erreicht, in der Reihe unverändert, und der Eingriff ginge verloren. Die
+  Liste `last` (letzte Eingriffe mit Stufe und Uptime) liest yanic nicht, sie
+  ist für die direkte Abfrage am Knoten.
+
+  Stand 01.01.2027: eingebaut und ausgerollt, mit erfundenen Daten geprüft.
+  Noch kein Knoten meldet den Block, die Felder zeigen „noch keine Meldung“.
+- Text für leere Tabellen (`noValue`): Grafana schreibt ihn auch in jede
+  leere Zelle. Tabellen, in denen einzelne Werte fehlen dürfen, bekommen in
+  `merge_tabelle()` deshalb `None`.
+- **Nur die Dashboards ausrollen**, ohne `zeitreihe/einrichten.sh` (das
+  startet auch VictoriaMetrics, Grafana und yanic neu): als root je Name
+  `python3 zeitreihe/grafana/dashboard-erzeugen.py <name>` in eine Datei
+  neben dem Ziel schreiben, dann nach `/var/lib/grafana/dashboards/<name>.json`
+  umbenennen. Grafana liest sie nach wenigen Sekunden von selbst ein.
+- **Abfragen ohne echte Daten prüfen:** eine zweite VictoriaMetrics auf
+  `127.0.0.1` mit anderem Port und leerem `-storageDataPath` starten, Reihen
+  mit bekanntem Ergebnis über `/api/v1/import` einspielen, die Abfragen aus
+  dem erzeugten JSON dagegen laufen lassen, danach beenden und das
+  Verzeichnis löschen. So am 01.01.2027 für die Eingriffe, mit den Fällen
+  „Knoten kommt nach drei Tagen wieder“ und „gleicher Wert nach einem
+  Reboot“.
 - Neustarts aus jedem Grund zählt `resets()` über die Laufzeit. Der Neustart
   beim Firmware-Update fehlt dabei, weil die Reihe das Label wechselt.
 - Community, Panel „Wohin sind Knoten umgezogen?“ (vorher „Domainwechsel“,

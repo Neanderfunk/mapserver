@@ -1422,6 +1422,9 @@ IV_MELDEN = 'count(count by (nodeid) (%s))' % jetzt('node_nf.interventions.reboo
 IV_BETROFFEN = ('count((%s + %s) > 0) or %s * 0'
                 % (iv_mehr('reboots', '24h'), iv_mehr('wifi_restarts', '24h'), IV_MELDEN))
 IV_LEER = 'noch keine Meldung'
+# Die Titel der Zahlenfelder (w=4) fassen etwa 17 Zeichen, deshalb steht
+# "Knoten" als Einheit hinter der Zahl.
+KNOTEN = 'suffix: Knoten'
 
 # Neustarts aus jedem Grund: die Laufzeit faellt. Der Neustart beim
 # Firmware-Update fehlt, weil die Reihe dabei das Label wechselt.
@@ -1461,11 +1464,11 @@ COMMUNITY_PANELS = [
          12, w=4, einheit=TAGE, y=5, beschreibung='Der Knoten, der am längsten durchläuft.'),
     # Gesundheit, mehr dazu im Dashboard Health (adorfer 01.01.2027: hier
     # hoechstens zwei Diagramme und drei Zahlen, besser weniger)
-    zahl(110, 'Knoten mit Check-Eingriff (24 h)', IV_BETROFFEN, 16, w=4, y=5, farbe='text', leer=IV_LEER,
+    zahl(110, 'Check-Eingriffe', IV_BETROFFEN, 16, w=4, einheit=KNOTEN, y=5, farbe='text', leer=IV_LEER,
          beschreibung='Knoten, bei denen ein Check in 24 Stunden das WLAN oder den ganzen Knoten '
                       'neu gestartet hat. Nur Firmware mit neanderfunk-respondd ab Version 4. '
                       'Einzelheiten im Dashboard Health.'),
-    zahl(111, 'Knoten mit %d+ Neustarts (24 h)' % OFT, OFT_NEU, 20, w=4, y=5, farbe='text',
+    zahl(111, '%d+ Neustarts 24 h' % OFT, OFT_NEU, 20, w=4, einheit=KNOTEN, y=5, farbe='text',
          beschreibung=OFT_TEXT + ' Die Liste steht im Dashboard Health.'),
 
     panel(1, 'Knoten', [
@@ -1684,7 +1687,7 @@ HL_OFT = [('A', mit_stamm('%s >= %d' % (STARTS % '24h', OFT))),
           ('B', mit_stamm('max by (nodeid) (%s)' % jetzt('node_time.up', GLUON)
                           + ' and on (nodeid) (%s >= %d)' % (STARTS % '24h', OFT))),
           ('C', mit_stamm('%s and on (nodeid) (%s >= %d)' % (iv_mehr('reboots', '24h'), STARTS % '24h', OFT)))]
-HL_OFT_SPALTEN = {'kurz': 'Knoten', 'Value #A': 'Neustarts 24 h', 'Value #C': 'davon durch Checks',
+HL_OFT_SPALTEN = {'kurz': 'Knoten', 'Value #A': 'Neustarts 24 h', 'Value #C': 'durch Checks',
                   'Value #B': 'läuft seit', 'domain': 'Domain', 'site': 'Site', 'model': 'Modell',
                   'firmware_release': 'Firmware', 'hostname': 'voller Name', 'nodeid': 'node_id'}
 
@@ -1695,18 +1698,18 @@ def wenig_speicher(grenze):
 
 
 HEALTH_PANELS = [
-    zahl(100, 'Knoten, die Eingriffe melden', IV_MELDEN, 0, w=4, farbe='text', leer=IV_LEER,
+    zahl(100, 'Melden Eingriffe', IV_MELDEN, 0, w=4, einheit=KNOTEN, farbe='text', leer=IV_LEER,
          beschreibung='Gluon-Knoten mit neanderfunk-respondd ab Version 4. Nur sie zählen in den '
                       'Angaben zu den Checks.'),
-    zahl(101, 'Knoten mit Check-Eingriff (24 h)', IV_BETROFFEN, 4, w=4, farbe='text', leer=IV_LEER,
+    zahl(101, 'Mit Eingriff 24 h', IV_BETROFFEN, 4, w=4, einheit=KNOTEN, farbe='text', leer=IV_LEER,
          beschreibung='Ein Check hat das WLAN oder den ganzen Knoten neu gestartet.'),
-    zahl(102, 'Reboots durch Checks (24 h)', 'sum(%s)' % iv_mehr('reboots', '24h'), 8, w=4,
-         farbe='text', leer=IV_LEER),
-    zahl(103, 'WLAN-Neustarts durch Checks (24 h)', 'sum(%s)' % iv_mehr('wifi_restarts', '24h'), 12, w=4,
-         farbe='text', leer=IV_LEER),
-    zahl(104, 'Knoten mit %d+ Neustarts (24 h)' % OFT, OFT_NEU, 16, w=4, farbe='text',
+    zahl(102, 'Reboots 24 h', 'sum(%s)' % iv_mehr('reboots', '24h'), 8, w=4,
+         farbe='text', leer=IV_LEER, beschreibung='Neustarts von Knoten, die ein Check ausgelöst hat.'),
+    zahl(103, 'WLAN-Starts 24 h', 'sum(%s)' % iv_mehr('wifi_restarts', '24h'), 12, w=4,
+         farbe='text', leer=IV_LEER, beschreibung='WLAN-Neustarts, die ein Check ausgelöst hat.'),
+    zahl(104, '%d+ Neustarts 24 h' % OFT, OFT_NEU, 16, w=4, einheit=KNOTEN, farbe='text',
          beschreibung=OFT_TEXT),
-    zahl(105, 'Knoten unter 10 MB Speicher', wenig_speicher(10000), 20, w=4, farbe='text',
+    zahl(105, 'Unter 10 MB RAM', wenig_speicher(10000), 20, w=4, einheit=KNOTEN, farbe='text',
          beschreibung='Verfügbarer Arbeitsspeicher laut Knoten, jetzt. Bei Geräten mit 64 MB ist '
                       'das üblich.'),
 
@@ -1747,7 +1750,7 @@ HEALTH_PANELS = [
         beschreibung='Verfügbarer Arbeitsspeicher laut Knoten.'),
 
     merge_tabelle(8, 'Knoten mit %d+ Neustarts in 24 Stunden' % OFT, HL_OFT, HL_OFT_SPALTEN, 0, 43, 24, 12,
-                  OFT_TEXT + ' "davon durch Checks" bleibt leer, wenn die Firmware es nicht meldet.',
+                  OFT_TEXT + ' "durch Checks" bleibt leer, wenn die Firmware es nicht meldet.',
                   'kein Knoten', einheiten={'läuft seit': 's'}, sortieren='Neustarts 24 h'),
 ]
 

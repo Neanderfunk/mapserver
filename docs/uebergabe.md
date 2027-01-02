@@ -163,10 +163,11 @@ Naechste Schritte, die feststehen:
 - **Multidomain-Firmware:** Grafana waehlt Domains heute ueber `site`; mit
   der Multidomain-Firmware kommen `domain_as_site` und `domainNames` nach den
   site_codes.
-- **Eingriffe der Checks (seit 01.01.2027):** yanic und Grafana sind fertig,
-  die Firmware mit neanderfunk-respondd 4 fehlt noch im Feld. Beim ersten
-  Testknoten seine Antwort mit der Anzeige im Dashboard Health vergleichen.
-  Neue Check-Namen gehoeren in die Liste in `data/interventions.go` des
+- **Eingriffe der Checks (seit 01.01.2027):** am 02.01.2027 mit 13
+  Testgeraeten geprueft, ein absichtlich ausgeloester WLAN-Neustart kam
+  richtig an. Die Firmware mit neanderfunk-respondd 4 fehlt noch im Feld.
+  Die Tagesdiagramme zeigen nur abgeschlossene Tage (UTC), ein Eingriff
+  erscheint dort also erst am Folgetag. Neue Check-Namen gehoeren in die Liste in `data/interventions.go` des
   yanic-Forks.
 
 Bekannt und bewusst so:

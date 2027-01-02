@@ -158,8 +158,12 @@ KOPF = [
         'description': 'Abstand zur letzten respondd-Antwort. Mehr als etwa zehn '
                        'Minuten heißt: der Knoten ist weg.',
         'gridPos': {'h': 5, 'w': 7, 'x': 17, 'y': 0},
-        'targets': [dict(ziel('time() - timestamp(last_over_time('
-                              '{__name__="node_load", nodeid="$node"}[7d]))', 'vor', 'A'),
+        # tlast_over_time, nicht timestamp(last_over_time()): das liefert in
+        # VictoriaMetrics den Zeitpunkt der Abfrage, auch fuer Knoten, die seit
+        # Tagen weg sind. max(), weil jede Firmware eine eigene Reihe hat.
+        # 90 Tage wie prune_after in yanic.
+        'targets': [dict(ziel('time() - max(tlast_over_time('
+                              '{__name__="node_load", nodeid="$node"}[90d]))', 'vor', 'A'),
                          instant=True, range=False)],
         'fieldConfig': {'defaults': {
             'unit': 's', 'decimals': 0,
@@ -1465,7 +1469,7 @@ COMMUNITY_PANELS = [
          8, w=4, einheit=TAGE, y=5, beschreibung='Tage seit dem letzten Start, Mittel über die Gluon-Knoten.'),
     zahl(108, 'Laufzeit höchste', 'max(' + jetzt('node_time.up', GLUON) + ') / %d' % TAG,
          12, w=4, einheit=TAGE, y=5, beschreibung='Der Knoten, der am längsten durchläuft.'),
-    # Gesundheit, mehr dazu im Dashboard Health (adorfer 01.01.2027: hier
+    # Gesundheit, mehr dazu im Dashboard Health (Vorgabe 01.01.2027: hier
     # hoechstens zwei Diagramme und drei Zahlen, besser weniger)
     zahl(110, 'Check-Eingriffe', IV_BETROFFEN, 16, w=4, einheit=KNOTEN, y=5, farbe='text', leer=IV_LEER,
          beschreibung='Knoten, bei denen ein Check in 24 Stunden das WLAN oder den ganzen Knoten '
@@ -1645,7 +1649,7 @@ COMMUNITY_PANELS.append(panel(24, 'Eingriffe der Checks je Tag', [
 
 
 # --- Health -----------------------------------------------------------------
-# Wo greifen die Checks ein, und welche Knoten laufen schlecht (adorfer
+# Wo greifen die Checks ein, und welche Knoten laufen schlecht (Stand
 # 01.01.2027). Zweck der Eingriffe: bis dahin sah man sie nur auf den wenigen
 # Knoten mit Syslog, fuer die Haelfte der Modelle gar nicht.
 WOCHE = '7d'
